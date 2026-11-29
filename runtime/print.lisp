@@ -655,15 +655,27 @@ exponent negative-p) with |x| = 0.d1d2.. * 10^exponent."
            (write-string "#<NaN>" stream))
           ((and (%d= d (%d* d (%fixnum-to-double 2))) (not (%d= d (%fixnum-to-double 0))))
            (when (and *print-readably* (not *read-eval*)) (%print-not-readable x))
-           ;; #.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY (runtime/numbers.lisp), the
-           ;; symbol written by the printer, so that it reads back with the
-           ;; readtable's case (and the image keeps the symbol and its value)
-           (write-string "#." stream)
-           (prin1 (if (%single-float-p x)
-                      (if (%d< d (%fixnum-to-double 0)) 'single-float-negative-infinity 'single-float-positive-infinity)
-                      (if (%d< d (%fixnum-to-double 0)) 'double-float-negative-infinity 'double-float-positive-infinity))
-                  stream))
+           (%write-infinity-symbol
+            (if (%single-float-p x)
+                (if (%d< d (%fixnum-to-double 0)) 'single-float-negative-infinity 'single-float-positive-infinity)
+                (if (%d< d (%fixnum-to-double 0)) 'double-float-negative-infinity 'double-float-positive-infinity))
+            stream))
           (t (%write-finite-float x stream)))))
+
+;; An infinity is written #.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY (the
+;; constants of runtime/numbers.lisp): the tokens with the readtable's case
+;; (not through the pprint dispatch of symbols, as the object is a float),
+;; and a name of SYSTEM that is not a local nickname of another package
+;; here.  (The quoted symbols keep the constants in a shaken image.)
+(defun %write-infinity-symbol (sym stream)
+  (let ((rt (%print-readtable)) (sys (symbol-package sym)))
+    (write-string "#." stream)
+    (unless (eq *package* sys)
+      (%output-symbol-token (or (find-if (lambda (n) (eq (find-package n) sys)) '("SYSTEM" "SYS" "CLYSM-SYS"))
+                                "SYSTEM")
+                            stream rt)
+      (write-string "::" stream))
+    (%output-symbol-token (symbol-name sym) stream rt)))
 
 (defun %float-exponent-marker (x)
   (if (if (%single-float-p x)
