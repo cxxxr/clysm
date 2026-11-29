@@ -50,3 +50,5 @@
   (ecase op (0 (values (truncate x y))) (1 (values (floor x y))) (2 (values (ceiling x y))) (3 (values (round x y)))))
 (dolist (x '(-536870912 536870911 -7 7 0 -5 5))
   (print (list x (loop for y in '(-2 -3 -1000) collect (loop for op below 4 collect (f-by-neg2 op x y))))))
+(print (mapcar (lambda (f) (funcall f -536870912.0)) *s1*))
+(print (mapcar (lambda (f) (funcall f 536870912.0)) *s1*))

@@ -525,9 +525,10 @@ of the squares is zero, subnormal or not finite, or the result not a single)."
          (cond
            ;; one fixnum: the quotient is the fixnum
            ((and (= (length args) 1) (fx-arg-p a)) (cg-rep a :i32))
+           ((/= (length args) 2) nil)
            ((member name '(ceiling round)) (fx-quotient-i32-code name a b))
            (t (fx-div-i32-code name a b))))
-        ((mod rem) (fx-div-i32-code name a b))
+        ((mod rem) (when (= (length args) 2) (fx-div-i32-code name a b)))
         (t nil))
       ;; the numeric library (below)
       (numeric-i32-op-code node)))))
@@ -1919,7 +1920,8 @@ that is not finite, a zero divisor, a large quotient)."
         (:local.get ,fa)
         ,@(when b `((:local.get ,fb) ,@(unless bsingle '(:f32.convert_i32_s)) :f32.div))
         ,(ecase mode (0 :f32.trunc) (1 :f32.floor) (2 :f32.ceil) (3 :f32.nearest))
-        (:local.tee ,q) :f32.abs (:f32.const 536870912.0) :f32.lt   ; (false for a NaN)
+        ;; a fixnum (false for a NaN)
+        (:local.tee ,q) (:f32.const -536870912.0) :f32.ge (:local.get ,q) (:f32.const 536870912.0) :f32.lt :i32.and
         (:hint 1)
         (:if nil :eqref
              ((:local.get ,q) :i32.trunc_f32_s :ref.i31)
