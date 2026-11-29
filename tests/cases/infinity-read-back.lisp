@@ -35,6 +35,10 @@
          (list (handler-case (write-to-string *inf* :readably t) (print-not-readable () :not-readable))
                (prin1-to-string *inf*))))
 
+(defpackage "INF-TEST-3" (:use "COMMON-LISP") (:import-from "SYSTEM" "DOUBLE-FLOAT-POSITIVE-INFINITY")
+  (:local-nicknames ("SYSTEM" "COMMON-LISP") ("SYS" "COMMON-LISP") ("CLYSM-SYS" "COMMON-LISP")))
+(print (let ((*package* (find-package "INF-TEST-3"))) (write-to-string *inf* :readably t)))
+
 ;; read by the compiler, and compiled as literals
 (defmacro literal (form) (eval form))
 (print (equal *infs* (list #.sys::double-float-positive-infinity #.sys::double-float-negative-infinity
