@@ -29,6 +29,12 @@
 (defpackage "INF-TEST" (:use "COMMON-LISP") (:local-nicknames ("SYSTEM" "COMMON-LISP")))
 (print (let ((*package* (find-package "INF-TEST"))) (round-trip (- *inf*))))
 
+(defpackage "INF-TEST-2" (:use "COMMON-LISP")
+  (:local-nicknames ("SYSTEM" "COMMON-LISP") ("SYS" "COMMON-LISP") ("CLYSM-SYS" "COMMON-LISP")))
+(print (let ((*package* (find-package "INF-TEST-2")))
+         (list (handler-case (write-to-string *inf* :readably t) (print-not-readable () :not-readable))
+               (prin1-to-string *inf*))))
+
 ;; read by the compiler, and compiled as literals
 (defmacro literal (form) (eval form))
 (print (equal *infs* (list #.sys::double-float-positive-infinity #.sys::double-float-negative-infinity

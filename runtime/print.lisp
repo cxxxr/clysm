@@ -665,15 +665,20 @@ exponent negative-p) with |x| = 0.d1d2.. * 10^exponent."
 ;; An infinity is written #.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY (the
 ;; constants of runtime/numbers.lisp): the tokens with the readtable's case
 ;; (not through the pprint dispatch of symbols, as the object is a float),
-;; and a name of SYSTEM that is not a local nickname of another package
-;; here.  (The quoted symbols keep the constants in a shaken image.)
+;; and a name of SYSTEM that finds it here (one that is not a local
+;; nickname of another package, or a local nickname of SYSTEM).  (The quoted symbols keep the constants in a shaken image.)
 (defun %write-infinity-symbol (sym stream)
   (let ((rt (%print-readtable)) (sys (symbol-package sym)))
     (write-string "#." stream)
     (unless (eq *package* sys)
-      (%output-symbol-token (or (find-if (lambda (n) (eq (find-package n) sys)) '("SYSTEM" "SYS" "CLYSM-SYS"))
-                                "SYSTEM")
-                            stream rt)
+      (let ((name (find-if (lambda (n) (eq (find-package n) sys))
+                           (append (list (package-name sys)) (package-nicknames sys)
+                                   (mapcar #'car (remove sys (package-local-nicknames *package*)
+                                                         :key #'cdr :test-not #'eq))))))
+        (unless name
+          (when *print-readably* (%print-not-readable (symbol-value sym)))
+          (setq name (package-name sys)))
+        (%output-symbol-token name stream rt))
       (write-string "::" stream))
     (%output-symbol-token (symbol-name sym) stream rt)))
 
