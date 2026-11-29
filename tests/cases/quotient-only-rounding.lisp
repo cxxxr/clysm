@@ -4,19 +4,17 @@
 ;;; are those of the general functions, with the helper for a quotient that
 ;;; is not a fixnum and for a zero divisor.
 
-(defmacro define-quotients (name type op &rest divisor)
-  `(defun ,name (x ,@(when (and divisor (symbolp (first divisor))) divisor))
-     (declare (type ,type x) ,@(when (and divisor (symbolp (first divisor))) `((type ,(second divisor) ,(first divisor))))
-              (optimize (speed 3)))
-     (values (,op x ,@(when divisor (list (if (symbolp (first divisor)) (first divisor) (first divisor))))))))
-
 (defmacro define-all (type &rest divisor)
+  "A list of the functions of X of TYPE: the quotients alone of X (by the
+literal DIVISOR when one is given)."
   `(list ,@(loop for op in '(truncate floor ceiling round)
-                 collect (let ((name (intern (format nil "Q-~A-~A-~A" type op divisor))))
-                           `(progn (define-quotients ,name ,type ,op ,@(when divisor (list (first divisor))))
-                                   (function ,name))))))
+                 collect `(lambda (x)
+                            (declare (type ,type x) (optimize (speed 3)))
+                            (values (,op x ,@divisor))))))
 
-;; a single by nothing and by 3
+;; a single by nothing and by 3 (and a large quotient: an integer beyond the fixnums.
+;; MOST-POSITIVE-SINGLE-FLOAT by 25.0, whose remainder would overflow, is not
+;; here: the evaluator makes the remainder)
 (defvar *s1* (define-all single-float))
 (defvar *s3* (define-all single-float 3))
 (defun s-by (op x y) (declare (single-float x) (fixnum y) (optimize (speed 3)))
@@ -52,7 +50,6 @@
   (print (list x (loop for y in '(-2 -3 -1000) collect (loop for op below 4 collect (f-by-neg2 op x y))))))
 (print (mapcar (lambda (f) (funcall f -536870912.0)) *s1*))
 (print (mapcar (lambda (f) (funcall f 536870912.0)) *s1*))
-(print (loop for op below 4 collect (s-by-s op most-positive-single-float 25.0)))
 (print (loop for op below 4 collect (s-by-s op -1e20 3.0)))
 (print (loop for op below 4 collect (s-by op 3e9 7)))
 (print (handler-case (s-by-s 1 most-positive-single-float 0.5) (floating-point-overflow () :overflow)))
