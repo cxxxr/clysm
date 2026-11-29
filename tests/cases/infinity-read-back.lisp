@@ -27,7 +27,7 @@
   (set-pprint-dispatch 'symbol (lambda (s x) (declare (ignore x)) (write-string "42" s)))
   (print (write-to-string *inf* :readably t :pretty t)))
 (defpackage "INF-TEST" (:use "COMMON-LISP") (:local-nicknames ("SYSTEM" "COMMON-LISP")))
-(print (let ((*package* (find-package "INF-TEST"))) (round-trip (- *inf*))))
+(print (let ((*package* (find-package "INF-TEST"))) (cdr (round-trip (- *inf*)))))
 
 (defpackage "INF-TEST-2" (:use "COMMON-LISP")
   (:local-nicknames ("SYSTEM" "COMMON-LISP") ("SYS" "COMMON-LISP") ("CLYSM-SYS" "COMMON-LISP")))
