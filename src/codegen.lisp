@@ -164,6 +164,16 @@ runtime (:STRING-HASH in src/prims.lisp)."
       (let ((*const-scope* (literal-scope obj)))
         (const-global-1 obj))))
 
+(defvar *short-list-tails* nil
+  "An EQ hash table of the conses known not to be LONG-CONSTANT-P: the tails
+of a list whose test was made of all of it (CONST-GLOBAL-1), or NIL.")
+
+(defun short-constant-p (obj)
+  "OBJ is not LONG-CONSTANT-P (a tail noted in *SHORT-LIST-TAILS* is not
+scanned again: each of the tails of a long list was, Θ(N²))."
+  (or (and *short-list-tails* (consp obj) (gethash obj *short-list-tails*))
+      (not (long-constant-p obj))))
+
 (defun const-global-1 (obj)
   ;; (a string: the same object is one constant wherever it is referred to
   ;; from, *CONST-TABLE*; one equal to it of the same scope is that one too)
@@ -174,14 +184,20 @@ runtime (:STRING-HASH in src/prims.lisp)."
              (setf (gethash obj-key table) name)))
     ;; a long list: its conses from the last one, so that the one of each
     ;; is made with the rest there (not in a recursion as deep as the list)
-    (when (and (consp obj) (consp (cdr obj)) (not (long-constant-p obj)))
-      (let ((cells nil) (n 0))
+    (when (and (consp obj) (consp (cdr obj)) (short-constant-p obj))
+      (let ((cells nil) (n 0) (end nil))
         (do ((l (cdr obj) (cdr l)))
-            ((or (atom l) (gethash l table) (> n 100000)))
+            ((or (setq end (atom l)) (gethash l table) (> n 100000)))
           (push l cells) (incf n))
         (when (> n 100)
-          (dolist (c cells) (const-global c)))))
-    (when (and (not (gethash obj-key table)) (long-constant-p obj))
+          ;; (when the list was all scanned by LONG-CONSTANT-P, within its
+          ;; 100000 conses, none of its tails is long either)
+          (let ((*short-list-tails* (if (and end (<= n 100000))
+                                        (let ((h (or *short-list-tails* (make-hash-table :test 'eq))))
+                                          (dolist (c cells h) (setf (gethash c h) t)))
+                                        *short-list-tails*)))
+            (dolist (c cells) (const-global c))))))
+    (when (and (not (gethash obj-key table)) (not (short-constant-p obj)))
       (let ((name (list :rconst (incf *const-counter*))))
         (note name)
         (push (list name (runtime-const-code obj)) *runtime-consts*)
