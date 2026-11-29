@@ -26,3 +26,23 @@
 (defpackage :clysm-sys
   (:use :cl)
   (:nicknames))
+
+;;; The infinities of runtime/numbers.lisp, as the printer writes them
+;;; (#.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY), for the reader of the
+;;; compiler, which evaluates #. here: on SBCL, and in the compiler
+;;; compiled to Wasm (build/clysmc.wasm), where CLYSM-SYS is not the
+;;; runtime's SYSTEM (in the REPL image it is, and they are its own).
+;;; Variables, not constants: compiling the runtime's DEFCONSTANTs sets the
+;;; host's values (%CT-CONSTANT in src/hostenv.lisp).
+#+sbcl
+(progn
+  (defvar clysm-sys::double-float-positive-infinity sb-ext:double-float-positive-infinity)
+  (defvar clysm-sys::double-float-negative-infinity sb-ext:double-float-negative-infinity)
+  (defvar clysm-sys::single-float-positive-infinity sb-ext:single-float-positive-infinity)
+  (defvar clysm-sys::single-float-negative-infinity sb-ext:single-float-negative-infinity))
+#-sbcl
+(dolist (name '("DOUBLE-FLOAT-POSITIVE-INFINITY" "DOUBLE-FLOAT-NEGATIVE-INFINITY"
+                "SINGLE-FLOAT-POSITIVE-INFINITY" "SINGLE-FLOAT-NEGATIVE-INFINITY"))
+  (let ((sym (intern name :clysm-sys)) (runtime (find-symbol name "SYSTEM")))
+    (unless (or (eq sym runtime) (null runtime) (boundp sym))
+      (setf (symbol-value sym) (symbol-value runtime)))))

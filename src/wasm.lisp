@@ -70,20 +70,24 @@
   "IEEE 754 bit pattern of the float X, computed portably."
   (let ((bias (1- (ash 1 (1- exponent-bits))))
         (sign-bit (ash 1 (+ mantissa-bits exponent-bits))))
-    (if (zerop x)
-        (if (minusp (float-sign x)) sign-bit 0)
-        (multiple-value-bind (mant expo sign) (integer-decode-float x)
-          ;; normalize mantissa to MANTISSA-BITS+1 bits
-          (let ((len (integer-length mant)))
-            (setf expo (+ expo (- len (1+ mantissa-bits))))
-            (setf mant (ash mant (- (1+ mantissa-bits) len))))
-          (let ((biased (+ expo mantissa-bits bias)))
-            (when (<= biased 0)
-              ;; subnormal
-              (setf mant (ash mant (1- biased)) biased 0))
-            (logior (if (minusp sign) sign-bit 0)
-                    (ash biased mantissa-bits)
-                    (ldb (byte mantissa-bits 0) mant)))))))
+    (cond
+      ((zerop x) (if (minusp (float-sign x)) sign-bit 0))
+      ;; an infinity (which INTEGER-DECODE-FLOAT does not decode)
+      ((> (abs x) (if (> mantissa-bits 23) most-positive-double-float most-positive-single-float))
+       (logior (if (minusp x) sign-bit 0) (ash (1- (ash 1 exponent-bits)) mantissa-bits)))
+      (t
+       (multiple-value-bind (mant expo sign) (integer-decode-float x)
+         ;; normalize mantissa to MANTISSA-BITS+1 bits
+         (let ((len (integer-length mant)))
+           (setf expo (+ expo (- len (1+ mantissa-bits))))
+           (setf mant (ash mant (- (1+ mantissa-bits) len))))
+         (let ((biased (+ expo mantissa-bits bias)))
+           (when (<= biased 0)
+             ;; subnormal
+             (setf mant (ash mant (1- biased)) biased 0))
+           (logior (if (minusp sign) sign-bit 0)
+                   (ash biased mantissa-bits)
+                   (ldb (byte mantissa-bits 0) mant))))))))
 
 (defun emit-vec-buf (buf sub)
   (emit-u32 buf (length sub))

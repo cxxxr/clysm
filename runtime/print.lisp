@@ -655,13 +655,33 @@ exponent negative-p) with |x| = 0.d1d2.. * 10^exponent."
            (write-string "#<NaN>" stream))
           ((and (%d= d (%d* d (%fixnum-to-double 2))) (not (%d= d (%fixnum-to-double 0))))
            (when (and *print-readably* (not *read-eval*)) (%print-not-readable x))
-           (write-string (if (%single-float-p x)
-                             (if (%d< d (%fixnum-to-double 0)) "#.SB-EXT:SINGLE-FLOAT-NEGATIVE-INFINITY"
-                                 "#.SB-EXT:SINGLE-FLOAT-POSITIVE-INFINITY")
-                             (if (%d< d (%fixnum-to-double 0)) "#.SB-EXT:DOUBLE-FLOAT-NEGATIVE-INFINITY"
-                                 "#.SB-EXT:DOUBLE-FLOAT-POSITIVE-INFINITY"))
-                         stream))
+           (%write-infinity-symbol
+            (if (%single-float-p x)
+                (if (%d< d (%fixnum-to-double 0)) 'single-float-negative-infinity 'single-float-positive-infinity)
+                (if (%d< d (%fixnum-to-double 0)) 'double-float-negative-infinity 'double-float-positive-infinity))
+            stream))
           (t (%write-finite-float x stream)))))
+
+;; An infinity is written #.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY (the
+;; constants of runtime/numbers.lisp): the tokens with the readtable's case
+;; (not through the pprint dispatch of symbols, as the object is a float),
+;; and a name of SYSTEM that finds it here (one that is not a local
+;; nickname of another package, or a local nickname of SYSTEM).  (The quoted symbols keep the constants in a shaken image.)
+(defun %write-infinity-symbol (sym stream)
+  (let ((rt (%print-readtable)) (sys (symbol-package sym)))
+    (write-string "#." stream)
+    (unless (eq (%find-symbol (symbol-name sym) *package*) sym)
+      ;; (loops, not the sequence functions, which a shaken library would keep)
+      (let ((name (flet ((finds (n) (and (plusp (length n)) (eq (find-package n) sys))))
+                    (or (dolist (n (cons (package-name sys) (package-nicknames sys))) (when (finds n) (return n)))
+                        (dolist (e (package-local-nicknames *package*))
+                          (when (and (eq (cdr e) sys) (finds (car e))) (return (car e))))))))
+        (unless name
+          (when *print-readably* (%print-not-readable (symbol-value sym)))
+          (setq name (package-name sys)))
+        (%output-symbol-token name stream rt))
+      (write-string "::" stream))
+    (%output-symbol-token (symbol-name sym) stream rt)))
 
 (defun %float-exponent-marker (x)
   (if (if (%single-float-p x)
