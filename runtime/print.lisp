@@ -670,7 +670,7 @@ exponent negative-p) with |x| = 0.d1d2.. * 10^exponent."
 (defun %write-infinity-symbol (sym stream)
   (let ((rt (%print-readtable)) (sys (symbol-package sym)))
     (write-string "#." stream)
-    (unless (eq (find-symbol (symbol-name sym) *package*) sym)
+    (unless (eq (%find-symbol (symbol-name sym) *package*) sym)
       ;; (loops, not the sequence functions, which a shaken library would keep)
       (let ((name (flet ((finds (n) (and (plusp (length n)) (eq (find-package n) sys))))
                     (or (dolist (n (cons (package-name sys) (package-nicknames sys))) (when (finds n) (return n)))
