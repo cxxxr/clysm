@@ -26,3 +26,14 @@
 (defpackage :clysm-sys
   (:use :cl)
   (:nicknames))
+
+;;; The infinities of runtime/numbers.lisp, as the printer writes them
+;;; (#.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY), for the reader of the
+;;; compiler on SBCL, which evaluates #. here (on Clysm they are the
+;;; runtime's own)
+#+sbcl
+(progn
+  (defconstant clysm-sys::double-float-positive-infinity sb-ext:double-float-positive-infinity)
+  (defconstant clysm-sys::double-float-negative-infinity sb-ext:double-float-negative-infinity)
+  (defconstant clysm-sys::single-float-positive-infinity sb-ext:single-float-positive-infinity)
+  (defconstant clysm-sys::single-float-negative-infinity sb-ext:single-float-negative-infinity))

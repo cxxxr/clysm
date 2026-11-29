@@ -655,12 +655,14 @@ exponent negative-p) with |x| = 0.d1d2.. * 10^exponent."
            (write-string "#<NaN>" stream))
           ((and (%d= d (%d* d (%fixnum-to-double 2))) (not (%d= d (%fixnum-to-double 0))))
            (when (and *print-readably* (not *read-eval*)) (%print-not-readable x))
-           (write-string (if (%single-float-p x)
-                             (if (%d< d (%fixnum-to-double 0)) "#.SYSTEM::SINGLE-FLOAT-NEGATIVE-INFINITY"
-                                 "#.SYSTEM::SINGLE-FLOAT-POSITIVE-INFINITY")
-                             (if (%d< d (%fixnum-to-double 0)) "#.SYSTEM::DOUBLE-FLOAT-NEGATIVE-INFINITY"
-                                 "#.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY"))
-                         stream))
+           ;; #.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY (runtime/numbers.lisp), the
+           ;; symbol written by the printer, so that it reads back with the
+           ;; readtable's case (and the image keeps the symbol and its value)
+           (write-string "#." stream)
+           (prin1 (if (%single-float-p x)
+                      (if (%d< d (%fixnum-to-double 0)) 'single-float-negative-infinity 'single-float-positive-infinity)
+                      (if (%d< d (%fixnum-to-double 0)) 'double-float-negative-infinity 'double-float-positive-infinity))
+                  stream))
           (t (%write-finite-float x stream)))))
 
 (defun %float-exponent-marker (x)
