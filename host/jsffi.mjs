@@ -264,7 +264,12 @@ export function makeJsImports(state) {
       // trap) skips the code that undoes dynamic bindings: lisp_recover
       // does it (a Lisp non-local exit, a WebAssembly.Exception, does not)
       wrap_fn: (closure) => (...args) => {
-        const ex = state.instance.exports;
+        // (the exports read once for each instance: a read of
+        // instance.exports is a call into the engine, on the way of every
+        // callback)
+        const instance = state.instance;
+        if (state.exportsOf !== instance) { state.exports = instance.exports; state.exportsOf = instance; }
+        const ex = state.exports;
         const bsp = ex.get_bsp();
         let r;
         try { r = ex.lisp_apply(closure, args); } catch (e) {

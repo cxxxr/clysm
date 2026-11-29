@@ -7011,12 +7011,25 @@ rounded to odd (Schubfach's rop)."
 (defprim clysm-sys::%js-number (d) :value `(,@(f64-code d) (:call :js-number) ,@(wrap-ext)))
 (defprim clysm-sys::%js-to-number (o) :value `(,@(ext-code o) (:call :js-to-number) ,@(box-f64)))
 (defprim clysm-sys::%js-typeof (o) :value `(,@(ext-code o) (:call :js-typeof) :ref.i31))
+;; a JavaScript number that is an integer of the range of fixnums, as that
+;; fixnum, without a call of the host: the engine makes such a number an i31ref
+;; when it enters the type anyref (any.convert_extern); NIL for anything else
+(defprim clysm-sys::%js-small-integer (o) :value
+  (let ((a (new-local :anyref)) (v (new-local :i32)))
+    `(,@(ext-code o) :any.convert_extern (:local.tee ,a) (:ref.test :i31)
+      (:if nil :eqref
+           ((:local.get ,a) (:ref.cast! :i31) :i31.get_s (:local.tee ,v)
+            (:i32.const ,+char-tag+) :i32.add (:i32.const ,(* 2 +char-tag+)) :i32.lt_u
+            (:if nil :eqref ((:local.get ,v) :ref.i31) ,(nil-code)))
+           ,(nil-code)))))
 (defprim clysm-sys::%js-take-string () :value `((:call :js-take-string) ,@(wrap-ext)))
 (defprim clysm-sys::%js-str-len (o) :value `(,@(ext-code o) (:call :js-str-len) :ref.i31))
 (defprim clysm-sys::%js-str-char (o i) :value
   `(,@(ext-code o) ,@(idx-code i) (:call :js-str-char) (:i32.const ,+char-tag+) :i32.add :ref.i31))
 (defprim clysm-sys::%js-bool (b) :value `(,@(idx-code b) (:call :js-bool) ,@(wrap-ext)))
 (defprim clysm-sys::%js-special (k) :value `(,@(idx-code k) (:call :js-special) ,@(wrap-ext)))
+;; JavaScript's null, without a call of the host (a null externref is null)
+(defprim clysm-sys::%js-null () :value `((:ref.null :noextern) ,@(wrap-ext)))
 (defprim clysm-sys::%js-wrap-fn (f) :value `(,@f (:ref.cast :closure) :extern.convert_any (:call :js-wrap-fn) ,@(wrap-ext)))
 (defprim clysm-sys::%js-wrap-async-fn (f) :value
   `(,@f (:ref.cast :closure) :extern.convert_any (:call :js-wrap-async-fn) ,@(wrap-ext)))
@@ -7074,7 +7087,8 @@ rounded to odd (Schubfach's rop)."
 (defprim clysm-sys::%mem-get-string (n) :value
   (let ((units (new-local :i32)) (k (new-local :i32)) (cnt (new-local :i32)) (u (new-local :i32))
         (str (new-local '(:ref :null :string))) (done (cgensym "DONE")) (again (cgensym "AGAIN"))
-        (done2 (cgensym "DONE")) (again2 (cgensym "AGAIN")))
+        (done2 (cgensym "DONE")) (again2 (cgensym "AGAIN"))
+        (done0 (cgensym "DONE")) (again0 (cgensym "AGAIN")))
     (flet ((pair-test ()
              ;; u is a high surrogate and the next unit a low one
              `((:local.get ,u) (:i32.const #xFC00) :i32.and (:i32.const #xD800) :i32.eq
@@ -7086,7 +7100,21 @@ rounded to odd (Schubfach's rop)."
                           ((:i32.const 0))))
                     ((:i32.const 0))))))
       `(,@(idx-code n) (:local.set ,units)
-        (:i32.const 0) (:local.set ,k) (:i32.const 0) (:local.set ,cnt)
+        ;; (most texts have no surrogate: their units are copied at once, and
+        ;; the first surrogate sends the text to the count of its characters)
+        (:local.get ,units) (:array.new_default :string) (:local.set ,str)
+        (:i32.const 0) (:local.set ,k)
+        (:block ,done0 nil
+          (:loop ,again0 nil
+            (:local.get ,k) (:local.get ,units) :i32.ge_u (:br_if ,done0)
+            (:local.get ,k) (:i32.const 1) :i32.shl (:i32.load16_u 0) (:local.tee ,u)
+            (:i32.const #xF800) :i32.and (:i32.const #xD800) :i32.eq (:br_if ,done0)
+            (:local.get ,str) (:local.get ,k) (:local.get ,u) (:array.set :string)
+            (:local.get ,k) (:i32.const 1) :i32.add (:local.set ,k)
+            (:br ,again0)))
+        (:local.get ,k) (:local.get ,units) :i32.lt_u
+        (:if nil nil
+         ((:i32.const 0) (:local.set ,k) (:i32.const 0) (:local.set ,cnt)
         (:block ,done nil
           (:loop ,again nil
             (:local.get ,k) (:local.get ,units) :i32.ge_u (:br_if ,done)
@@ -7114,7 +7142,7 @@ rounded to odd (Schubfach's rop)."
                   (:local.get ,k) (:i32.const 1) :i32.add (:local.set ,k)))
             (:array.set :string)
             (:local.get ,cnt) (:i32.const 1) :i32.add (:local.set ,cnt)
-            (:br ,again2)))
+            (:br ,again2)))))
         (:local.get ,str) (:ref.as_non_null)))))
 
 ;; the octets of the simple (unsigned-byte 8) vector V from START to END;

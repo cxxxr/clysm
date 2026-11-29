@@ -47,10 +47,13 @@ vector OCTETS from START to END."
 
 (defun js:to-js (x)
   (cond ((%foreignp x) x)
-        ((null x) (%js-special 0))
+        ;; (null and a fixnum, a number for JavaScript, made without a call of
+        ;; the host)
+        ((null x) (%js-null))
+        ((typep x 'fixnum) (%js-wrap-lisp x))
         ((eq x t) (%js-bool 1))
         ((eq x :false) (%js-bool 0))
-        ((eq x :null) (%js-special 0))
+        ((eq x :null) (%js-null))
         ((eq x :undefined) (%js-special 1))
         ((realp x) (%js-number (%to-double x)))
         ((stringp x) (%js-string x))
@@ -66,6 +69,8 @@ vector OCTETS from START to END."
 (defun js:to-lisp (o)
   (if (not (%foreignp o))
       o
+      ;; (a number that is a fixnum is told without a call of the host)
+      (or (%js-small-integer o)
       (case (%js-typeof o)
         ((0 1) nil)
         (2 (%js-truthy o))
@@ -76,7 +81,7 @@ vector OCTETS from START to END."
                  d)))
         (4 (%js-lisp-string o))
         (9 (%js-unwrap-lisp o))
-        (t o))))
+        (t o)))))
 
 (defun %js-args (args)
   (let ((a (%js-array)))
@@ -365,7 +370,7 @@ arguments unconverted (FUNCTION itself, exported or given elsewhere, is not)."
          (n (js:to-lisp (%js-get args (%js-literal-name "length"))))
          (lisp-args (let ((r nil))
                       (dotimes (i n (nreverse r))
-                        (let ((a (%js-get args (%js-number (%to-double i)))))
+                        (let ((a (%js-get args (%js-wrap-lisp i))))
                           (push (if raw a (js:to-lisp a)) r)))))
          (*js-running* t)
          (*js-can-await* async))
