@@ -656,10 +656,10 @@ exponent negative-p) with |x| = 0.d1d2.. * 10^exponent."
           ((and (%d= d (%d* d (%fixnum-to-double 2))) (not (%d= d (%fixnum-to-double 0))))
            (when (and *print-readably* (not *read-eval*)) (%print-not-readable x))
            (write-string (if (%single-float-p x)
-                             (if (%d< d (%fixnum-to-double 0)) "#.SB-EXT:SINGLE-FLOAT-NEGATIVE-INFINITY"
-                                 "#.SB-EXT:SINGLE-FLOAT-POSITIVE-INFINITY")
-                             (if (%d< d (%fixnum-to-double 0)) "#.SB-EXT:DOUBLE-FLOAT-NEGATIVE-INFINITY"
-                                 "#.SB-EXT:DOUBLE-FLOAT-POSITIVE-INFINITY"))
+                             (if (%d< d (%fixnum-to-double 0)) "#.SYSTEM::SINGLE-FLOAT-NEGATIVE-INFINITY"
+                                 "#.SYSTEM::SINGLE-FLOAT-POSITIVE-INFINITY")
+                             (if (%d< d (%fixnum-to-double 0)) "#.SYSTEM::DOUBLE-FLOAT-NEGATIVE-INFINITY"
+                                 "#.SYSTEM::DOUBLE-FLOAT-POSITIVE-INFINITY"))
                          stream))
           (t (%write-finite-float x stream)))))
 

@@ -815,6 +815,12 @@ rounded toward zero is, and the remainder number - (-0.0 * divisor) then."
 (defconstant most-negative-short-float -3.4028235e38)
 (defconstant most-positive-long-float 1.7976931348623157d308)
 (defconstant most-negative-long-float -1.7976931348623157d308)
+;; the infinities, as the printer writes them (#.SYS::DOUBLE-FLOAT-POSITIVE-INFINITY):
+;; the names SBCL gives them in SB-EXT, here in SYSTEM, a package every image has
+(defconstant double-float-positive-infinity (%make-double-from-parts 0 #x7ff 0 0))
+(defconstant double-float-negative-infinity (%make-double-from-parts 1 #x7ff 0 0))
+(defconstant single-float-positive-infinity (%double-to-single double-float-positive-infinity))
+(defconstant single-float-negative-infinity (%double-to-single double-float-negative-infinity))
 
 (defun %math-op (x op)
   (let* ((d (%math1 (%to-double x) op))
