@@ -521,31 +521,56 @@ of the squares is zero, subnormal or not finite, or the result not a single)."
                                       (:ref.test :i31)
                                       (:if nil nil ((:local.get ,f) (:ref.cast! :i31) :i31.get_s (:br ,done)))))
                         (:local.get ,e) ,@(lisp-call-instrs 'length 1) (:ref.cast :i31) :i31.get_s)))))))
-        ((mod rem truncate floor)
-         (when (and (= (length args) 2) (fx-arg-p a) (fx-arg-p b))
-           (let* ((bt (node-ty b)) (nonzero (or (> (ty-lo bt) 0) (< (ty-hi bt) 0)))
-                  (x (new-local :i32)) (y (new-local :i32)) (r (new-local :i32)))
-             (when nonzero
-               (let ((pre `(,@(cg-rep a :i32) (:local.set ,x) ,@(cg-rep b :i32) (:local.set ,y))))
-                 (ecase name
-                   (rem `(,@pre (:local.get ,x) (:local.get ,y) :i32.rem_s))
-                   (truncate (when (or (> (ty-lo bt) 0) (> (ty-lo (node-ty a)) +most-negative-fixnum+))
-                               `(,@pre (:local.get ,x) (:local.get ,y) :i32.div_s)))
-                   (mod (if (and (>= (ty-lo (node-ty a)) 0) (> (ty-lo bt) 0))
-                            `(,@pre (:local.get ,x) (:local.get ,y) :i32.rem_s)
-                            `(,@pre (:local.get ,x) (:local.get ,y) :i32.rem_s (:local.set ,r)
-                              (:local.get ,r) (:local.get ,y) :i32.xor (:i32.const 0) :i32.lt_s
-                              (:local.get ,r) (:i32.const 0) :i32.ne :i32.and   ; r /= 0 and the signs differ
-                              (:if nil :i32 ((:local.get ,r) (:local.get ,y) :i32.add) ((:local.get ,r))))))
-                   (floor (when (or (> (ty-lo bt) 0) (> (ty-lo (node-ty a)) +most-negative-fixnum+))
-                            `(,@pre (:local.get ,x) (:local.get ,y) :i32.div_s
-                              (:local.get ,x) (:local.get ,y) :i32.rem_s (:local.set ,r)
-                              (:local.get ,r) (:local.get ,y) :i32.xor (:i32.const 0) :i32.lt_s
-                              (:local.get ,r) (:i32.const 0) :i32.ne :i32.and
-                              :i32.sub)))))))))   ; q - 1 when the remainder has the wrong sign
+        ((truncate floor ceiling round)
+         (cond
+           ;; one fixnum: the quotient is the fixnum
+           ((and (= (length args) 1) (fx-arg-p a)) (cg-rep a :i32))
+           ((member name '(ceiling round)) (fx-quotient-i32-code name a b))
+           (t (fx-div-i32-code name a b))))
+        ((mod rem) (fx-div-i32-code name a b))
         (t nil))
       ;; the numeric library (below)
       (numeric-i32-op-code node)))))
+
+(defun fx-quotient-i32-code (name a b)
+  "i32 code for the quotient of (CEILING A B) or (ROUND A B) of fixnums,
+with B not zero, as the helpers :divmod2 and :divmod3 compute it, or NIL."
+  (when (and b (fx-arg-p a) (fx-arg-p b))
+    (let ((bt (node-ty b)))
+      ;; (not 0; the quotient of the most negative fixnum by -1 is not a fixnum)
+      (when (and (or (> (ty-lo bt) 0) (< (ty-hi bt) 0))
+                 (or (> (ty-lo bt) 0) (< (ty-hi bt) -1) (> (ty-lo (node-ty a)) +most-negative-fixnum+)))
+        (let ((x (new-local :i32)) (y (new-local :i32)) (q (new-local :i32)) (r (new-local :i32))
+              (tmp (new-local :i32)) (tmp2 (new-local :i32)))
+          `(,@(cg-rep a :i32) (:local.set ,x) ,@(cg-rep b :i32) (:local.set ,y)
+            (:local.get ,x) (:local.get ,y) :i32.div_s (:local.set ,q)
+            (:local.get ,x) (:local.get ,y) :i32.rem_s (:local.set ,r)
+            ,@(int-divmod-adjust-code :i32 (cdr (assoc name *divmod-modes*)) x y q r tmp tmp2)
+            (:local.get ,q)))))))
+
+(defun fx-div-i32-code (name a b)
+  "i32 code for (MOD A B), (REM A B), (TRUNCATE A B) or (FLOOR A B) of fixnums, B not zero, or NIL."
+  (when (and b (fx-arg-p a) (fx-arg-p b))
+    (let* ((bt (node-ty b)) (nonzero (or (> (ty-lo bt) 0) (< (ty-hi bt) 0)))
+           (x (new-local :i32)) (y (new-local :i32)) (r (new-local :i32)))
+      (when nonzero
+        (let ((pre `(,@(cg-rep a :i32) (:local.set ,x) ,@(cg-rep b :i32) (:local.set ,y))))
+          (ecase name
+            (rem `(,@pre (:local.get ,x) (:local.get ,y) :i32.rem_s))
+            (truncate (when (or (> (ty-lo bt) 0) (> (ty-lo (node-ty a)) +most-negative-fixnum+))
+                        `(,@pre (:local.get ,x) (:local.get ,y) :i32.div_s)))
+            (mod (if (and (>= (ty-lo (node-ty a)) 0) (> (ty-lo bt) 0))
+                     `(,@pre (:local.get ,x) (:local.get ,y) :i32.rem_s)
+                     `(,@pre (:local.get ,x) (:local.get ,y) :i32.rem_s (:local.set ,r)
+                       (:local.get ,r) (:local.get ,y) :i32.xor (:i32.const 0) :i32.lt_s
+                       (:local.get ,r) (:i32.const 0) :i32.ne :i32.and   ; r /= 0 and the signs differ
+                       (:if nil :i32 ((:local.get ,r) (:local.get ,y) :i32.add) ((:local.get ,r))))))
+            (floor (when (or (> (ty-lo bt) 0) (> (ty-lo (node-ty a)) +most-negative-fixnum+))
+                     `(,@pre (:local.get ,x) (:local.get ,y) :i32.div_s
+                       (:local.get ,x) (:local.get ,y) :i32.rem_s (:local.set ,r)
+                       (:local.get ,r) (:local.get ,y) :i32.xor (:i32.const 0) :i32.lt_s
+                       (:local.get ,r) (:i32.const 0) :i32.ne :i32.and
+                       :i32.sub)))))))))   ; q - 1 when the remainder has the wrong sign
 
 ;;; ------------------------------------------------------------
 ;;; eqref results and tests
@@ -1871,11 +1896,46 @@ computed for a division by 1 unless NEED-REM)."
              (:local.set ,r)))
          r))))
 
+(defun single-quotient-node-p (node)
+  "NODE is (FLOOR x), (FLOOR x y) (or TRUNCATE, CEILING, ROUND) of a single X
+and a single or fixnum Y."
+  (let ((args (cddr node)))
+    (and (<= 1 (length args) 2) (ty-single-p (node-ty (first args)))
+         (or (null (cdr args))
+             (ty-single-p (node-ty (second args))) (ty-fixnum-p (node-ty (second args)))))))
+
+(defun typed-single-quotient (node)
+  "The integer quotient of a division of singles (or a single by a fixnum)
+inline, the remainder not made: in f32 (as the front of the helpers,
+SINGLE-DIVMOD-CODE: the division and the rounding instruction, correctly
+rounded), when the quotient is a fixnum; the helper otherwise (a value
+that is not finite, a zero divisor, a large quotient)."
+  (destructuring-bind (a &optional b) (cddr node)
+    (let* ((mode (cdr (assoc (node-op-name node) *divmod-modes*)))
+           (bsingle (and b (ty-single-p (node-ty b))))
+           (fa (new-local :f32)) (fb (and b (new-local (if bsingle :f32 :i32)))) (q (new-local :f32)))
+      `(,@(cg-rep a :f32) (:local.set ,fa)
+        ,@(when b `(,@(cg-rep b (if bsingle :f32 :i32)) (:local.set ,fb)))
+        (:local.get ,fa)
+        ,@(when b `((:local.get ,fb) ,@(unless bsingle '(:f32.convert_i32_s)) :f32.div))
+        ,(ecase mode (0 :f32.trunc) (1 :f32.floor) (2 :f32.ceil) (3 :f32.nearest))
+        (:local.tee ,q) :f32.abs (:f32.const 536870912.0) :f32.lt   ; (false for a NaN)
+        (:hint 1)
+        (:if nil :eqref
+             ((:local.get ,q) :i32.trunc_f32_s :ref.i31)
+             ((:local.get ,fa) (:struct.new :single)
+              ,@(if b
+                    `((:local.get ,fb) ,(if bsingle '(:struct.new :single) :ref.i31)
+                      (:call ,(intern (format nil "DIVMOD~D" mode) :keyword)))
+                    `((:i32.const ,mode) (:call :divmod-one)))))))))
+
 (defun numeric-typed-code (node mv)
   "Code for a :PRIM or :CALL node of a numeric function (an eqref), or NIL."
   (let ((name (node-op-name node)))
     (cond ((and (not mv) (member name '(floor truncate ceiling round)) (float-divmod-node-p node))
            (values (typed-float-divmod node :quotient)))
+          ((and (not mv) (member name '(floor truncate ceiling round)) (single-quotient-node-p node))
+           (typed-single-quotient node))
           ((and (not mv) (member name '(floor truncate ceiling round)) (<= 1 (length (cddr node)) 2)
                 ;; (a constant divisor has its own code, inline)
                 (not (and (cdddr node) (eq (car (fourth node)) :const)))
