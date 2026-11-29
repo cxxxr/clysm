@@ -467,6 +467,8 @@ of the squares is zero, subnormal or not finite, or the result not a single)."
   (let ((ty (node-ty node)))
     (and (ty-only-p ty +k-int+) (ty-lo ty) (eql (ty-lo ty) (ty-hi ty)) (ty-lo ty))))
 
+(defvar *divmod-modes*)   ; (the modes of the division functions, below)
+
 (defun i32-op-code (node)
   "i32 code for an operation whose result is a fixnum, or NIL."
   (let* ((name (node-op-name node)) (args (cddr node))
@@ -1909,8 +1911,8 @@ and a single or fixnum Y."
   "The integer quotient of a division of singles (or a single by a fixnum)
 inline, the remainder not made: in f32 (as the front of the helpers,
 SINGLE-DIVMOD-CODE: the division and the rounding instruction, correctly
-rounded), when the quotient is a fixnum; the helper otherwise (a value
-that is not finite, a zero divisor, a large quotient)."
+rounded), a fixnum or (by :f64-int) a larger integer; the helper when the
+quotient is not finite (a value that is not finite, a zero divisor)."
   (destructuring-bind (a &optional b) (cddr node)
     (let* ((mode (cdr (assoc (node-op-name node) *divmod-modes*)))
            (bsingle (and b (ty-single-p (node-ty b))))
@@ -1925,11 +1927,15 @@ that is not finite, a zero divisor, a large quotient)."
         (:hint 1)
         (:if nil :eqref
              ((:local.get ,q) :i32.trunc_f32_s :ref.i31)
-             ((:local.get ,fa) (:struct.new :single)
+             ;; a larger quotient (integral): its integer; not finite: the helper decides (and signals)
+             ((:local.get ,q) (:local.get ,q) :f32.sub (:f32.const 0.0) :f32.eq
+              (:if nil :eqref
+                   ((:local.get ,q) :f64.promote_f32 (:call :f64-int))
+                   ((:local.get ,fa) (:struct.new :single)
               ,@(if b
                     `((:local.get ,fb) ,(if bsingle '(:struct.new :single) :ref.i31)
                       (:call ,(intern (format nil "DIVMOD~D" mode) :keyword)))
-                    `((:i32.const ,mode) (:call :divmod-one)))))))))
+                    `((:i32.const ,mode) (:call :divmod-one)))))))))))
 
 (defun numeric-typed-code (node mv)
   "Code for a :PRIM or :CALL node of a numeric function (an eqref), or NIL."

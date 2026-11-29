@@ -52,3 +52,7 @@
   (print (list x (loop for y in '(-2 -3 -1000) collect (loop for op below 4 collect (f-by-neg2 op x y))))))
 (print (mapcar (lambda (f) (funcall f -536870912.0)) *s1*))
 (print (mapcar (lambda (f) (funcall f 536870912.0)) *s1*))
+(print (loop for op below 4 collect (s-by-s op most-positive-single-float 25.0)))
+(print (loop for op below 4 collect (s-by-s op -1e20 3.0)))
+(print (loop for op below 4 collect (s-by op 3e9 7)))
+(print (handler-case (s-by-s 1 most-positive-single-float 0.5) (floating-point-overflow () :overflow)))
