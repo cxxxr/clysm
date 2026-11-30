@@ -583,7 +583,9 @@ and PORT (0 for any free port); returns the server id and the port."
 (defun %tcp-close-server (server) (%c-call "close" "i(i)" server) t)
 (defun %tcp-close (id) (%c-call "close" "i(i)" id) t)
 
-;;; (a native program has them from its start: they are where it runs)
+;;; (a native program has them from its start: they are where it runs, and
+;;; as SBCL's, its *DEFAULT-PATHNAME-DEFAULTS* is the working directory)
 (%init-host-features)
+(setq *default-pathname-defaults* (pathname (%getcwd)))
 
 )

@@ -68,3 +68,29 @@ jobs:
             n=${f%.out}
             cmp -s "$n.exp" "$f" || { echo "== $(basename "$n")"; diff "$n.exp" "$f" | head -20; tail -5 "$n.err" 2>/dev/null; }
           done
+
+  # the ANSI test suite in a native program: it loads the tests, which are
+  # evaluated (tests/ansi/run.sh with ANSI_NATIVE=1)
+  ansi:
+    name: ansi ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/sbcl
+      - name: GNU coreutils and bash
+        if: runner.os == 'macOS'
+        run: |
+          brew install coreutils bash
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      - name: Run
+        run: ANSI_NATIVE=1 tests/ansi/run.sh
+      - name: Check
+        run: ANSI_NATIVE=1 tests/ansi/check.sh
