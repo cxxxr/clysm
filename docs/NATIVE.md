@@ -214,7 +214,7 @@ program (`tests/ansi/native-load.lisp`) that loads the driver: rt and the
 tests are evaluated (as rt evaluates the test forms in any implementation),
 with the evaluator of the runtime, not compiled in the program.  21931 of
 the 21932 tests pass, as on WebAssembly (the same one fails,
-`SUBTYPEP-COMPLEX.8`), in half a minute on 24 cores.  A native program has
+`SUBTYPEP-COMPLEX.8`), in half a minute on 32 threads.  A native program has
 its arguments in `*posix-argv*` and the working directory in
 `*default-pathname-defaults*` from its start.
 
