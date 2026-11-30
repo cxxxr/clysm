@@ -18,13 +18,16 @@ concurrency:
 
 jobs:
   native:
-    name: ${{ matrix.os }}
+    # (every case is a whole program translated to C and compiled: the cases
+    # are split among three runners of each system)
+    name: ${{ matrix.os }} (${{ matrix.shard }}/3)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/sbcl
@@ -41,7 +44,7 @@ jobs:
           native/build.sh build/hello.wasm build/hello
           build/hello
       - name: Run
-        run: make test-native
+        run: NATIVE_C=1 NATIVE_SHARD=${{ matrix.shard }}/3 tools/run-tests.sh
       - name: Show the differences
         if: failure()
         run: |

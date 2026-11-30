@@ -128,7 +128,11 @@ elements of an octet vector.
 `tests/cases` natively (at `-O0`, `NATIVE_C_OPT` to change it) and compares
 the output with SBCL's.  The cases of JavaScript are listed in
 `tests/native-skip.txt`; all the other 150 cases give SBCL's output on
-Linux x86-64.  `.github/workflows/native.yml` runs them on Linux and macOS.
+Linux x86-64.  `.github/workflows/native.yml` runs them on Linux and macOS,
+each on three runners (`NATIVE_SHARD=I/3`: every case is a whole program
+translated and compiled, 70 minutes on one runner of four cores).  `SHAKE=1`
+would make the programs much smaller, but three cases need what shaking
+leaves out (functions reached by `eval` or by name), on WebAssembly too.
 
 ## Build times
 

@@ -46,6 +46,14 @@ if [ -n "$NATIVE_C" ] && [ $# -eq 0 ]; then
   done
   files=("${kept[@]}")
 fi
+# (NATIVE_SHARD=I/N: only the I-th of N parts of the files, for CI runners)
+if [ -n "$NATIVE_SHARD" ]; then
+  kept=(); i=0
+  for f in "${files[@]}"; do
+    [ $((i % ${NATIVE_SHARD#*/})) -eq $((${NATIVE_SHARD%/*} - 1)) ] && kept+=("$f"); i=$((i + 1))
+  done
+  files=("${kept[@]}")
+fi
 # (the images are made, when they are stale, before the files run at once)
 if [ -n "$NATIVE" ]; then image=$(bin/clysm image-native) || exit 1
 elif [ -n "$INTERP" ]; then image=$(bin/clysm image-interp) || exit 1
