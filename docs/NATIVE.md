@@ -218,6 +218,15 @@ the 21932 tests pass, as on WebAssembly (the same one fails,
 its arguments in `*posix-argv*` and the working directory in
 `*default-pathname-defaults*` from its start.
 
+`.github/workflows/clairn.yml` builds Clairn (github.com/cxxxr/clairn, a web
+browser in Common Lisp) natively on Linux and macOS, runs its tests
+(`scripts/test-native`) and the checks of its milestones M4 to M7
+(`scripts/check-m4 native` ...: pages laid out as Chrome lays them out,
+TodoMVC driven by events).  Its window, fonts and TLS are SDL2, FreeType,
+HarfBuzz and OpenSSL through CFFI, as in its SBCL version.  On Linux x86-64
+(32 threads) the program builds in 7 minutes, and its 627 tests pass, as on
+SBCL.
+
 ## Build times
 
 `tests/hello.lisp` on an 8-core Linux machine:
