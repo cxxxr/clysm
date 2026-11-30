@@ -1,0 +1,156 @@
+# The native back end
+
+Clysm compiles to WebAssembly, and Node.js or a browser runs the result.
+The native back end turns the same program into an executable file that
+runs without Node.js, on Linux (x86-64) and macOS (arm64).  It is for
+programs built ahead of time: the REPL, compiling in the running image
+(src/live.lisp), heap images and the JavaScript FFI are not there.  Day to
+day development stays on the WebAssembly version.
+
+```
+sbcl --script tools/build.lisp --native app.wasm app.lisp   # :clysm-native in *features*
+native/build.sh app.wasm app                                # → ./app
+```
+
+`native/build.sh` takes `-O LEVEL` (`-O2` by default; `-O0` builds much
+faster), `-j JOBS`, and `-k` to keep the C files (in `app.c/`).  `CC` and
+`CFLAGS` are used as usual.
+
+## Why the translator reads the .wasm file
+
+The first idea was to take the symbolic WasmGC instructions that the code
+generator makes, before they are encoded, as the IR and translate them to C.
+The translator reads the final `.wasm` binary instead, as wasm2c does:
+
+- the compiler encodes each function as soon as it is compiled and drops its
+  symbolic body (`encode-function-early`), and the module is shaken after
+  that; the binary is the one place where the whole program is, in its final
+  form;
+- the compiler and the WebAssembly back end are not changed, so the
+  performance of the WebAssembly version cannot drop;
+- what is different natively (the host, the C FFI) is expressed as imports
+  of the module, which the C runtime provides.
+
+The translator is written in Lisp and runs on SBCL (`native/wasm-read.lisp`
+reads the module, `native/wasm-c.lisp` writes C).  The few compiler changes
+for native programs are under the target feature `:clysm-native`
+(`tools/build.lisp --native`), which also goes into `*features*` of the
+program.
+
+## Values in C
+
+| WebAssembly | C |
+|---|---|
+| i32, i64, f32, f64 | u32, u64, f32, f64 |
+| v128 | a GCC vector type |
+| any reference | `R` (uintptr_t) |
+
+A reference is 0 (null), an i31 as `(v << 1) | 1`, the address of a C
+function (a funcref), or the address of a heap object.  An object starts
+with a 32-bit type id (and, for an array, its 32-bit length); fields and
+elements start at offset 8, naturally aligned.
+
+Type ids are given in preorder over the trees of subtypes (structs, then
+arrays), so `ref.test` and `ref.cast` are a comparison with a range.
+
+## Control
+
+- The operand stack becomes C variables (`s<depth><class>`); blocks become C
+  blocks and labels, branches `goto`.
+- `try_table` is `__builtin_setjmp` on a chain of handlers, and `throw` is
+  `__builtin_longjmp`.  Locals set inside the body of a try are `volatile`.
+- `return_call` is a tail call: `__attribute__((musttail))` with GCC, the
+  sibling-call optimization of clang.  So that musttail always works, only
+  the first 6 integer and 8 floating-point parameters are C arguments, the
+  others pass through the global `rt_xargs` (no arguments on the stack).
+  GCC refuses musttail in a function that calls setjmp; those functions make
+  an ordinary call and return.  A compiler without musttail (GCC before 15)
+  makes ordinary calls: the tests pass so too, in the stack of 1 GB.
+- Where GCC's `__builtin_setjmp` is not there (clang on arm64: macOS) the
+  jumps are `_setjmp` and `_longjmp` (`RT_SETJMP`, `native/rt/clysm-rt.h`).
+
+When a native module is built with `--shake`, src/preinit.lisp runs the
+runtime's toplevel forms on Node.js, where the C functions are not
+(host/run.mjs gives the module stubs that signal an error);
+`(sys::%c-op "native" "i()")` is 0 there, 1 in the native program, which
+`%getenv` asks to call the host it is on.
+
+## Memory
+
+The collector (`native/rt/gc.c`) is a mark-and-sweep one of its own that
+does not move objects (so a C function can be given the address of an octet
+vector).  The heap is a reservation of 64 GB in blocks of 64 KB, with size
+classes up to 32 KB and runs of blocks for larger objects.  Roots (globals,
+the stack, registered ranges) are scanned conservatively, objects precisely
+from the layout of their types.  A collection starts when the heap has
+grown by max(64 MB, the live size) (`CLYSM_GC_MB`; `CLYSM_GC_VERBOSE=1`
+reports them).  Boehm's collector was not used to keep the runtime without
+dependencies.
+
+The program runs in a thread with a stack of 1 GB (`CLYSM_STACK_MB`).  A trap
+prints `;; runtime trap`; with `CLYSM_DEBUG_TRAP=1` it aborts, for a
+debugger.
+
+## The host
+
+The imports of the module `env` (characters in and out, files, arguments,
+time, mathematics) are in `native/rt/host.c`.  The functions of the runtime
+that ask Node.js (`fs`, `process`, `child_process`) have native definitions
+in `runtime/native.lisp`, which call the C library through the C FFI below,
+and the helpers of `native/rt/posix.c` and `process.c` where a call of libc
+alone would need the layout of a system structure (`stat`, `dirent`) or
+several calls (`fork` and `exec`).  A JavaScript import that a native
+program reaches signals a Lisp error naming it.
+
+`sys::track-instances` holds the tracked instances in a table of their
+class (JavaScript's version has weak references), so tracking keeps them
+alive; it is meant for development.
+
+## The C FFI
+
+```lisp
+(sys:%c-call "name" "sig" args...)          ; a C function by name
+(sys:%c-call-pointer "sig" pointer args...) ; a C function by address
+(sys:%c-op "op" "sig" args...)              ; load, store, data, address, object
+```
+
+The signature is the result letter, then the parameters in parentheses:
+`v` void, `c`/`C` (un)signed char, `s`/`S` short, `i`/`I` int, `l`/`L` 64
+bits, `p` pointer, `f` float, `d` double, `o` a Lisp object, and `.` before
+the variadic arguments.  Each becomes an import of the module `c` (`cptr`,
+`cop`), which the translator turns into a declaration of the C function and
+a direct call.  `(%c-op "data" "p(o)" octets)` is the address of the
+elements of an octet vector.
+
+## Tests
+
+`NATIVE_C=1 tools/run-tests.sh` (`make test-native`) builds every case of
+`tests/cases` natively (at `-O0`, `NATIVE_C_OPT` to change it) and compares
+the output with SBCL's.  The cases of JavaScript are listed in
+`tests/native-skip.txt`; all the other 150 cases give SBCL's output on
+Linux x86-64.  `.github/workflows/native.yml` runs them on Linux and macOS,
+each on three runners (`NATIVE_SHARD=I/3`: every case is a whole program
+translated and compiled, 70 minutes on one runner of four cores).  `SHAKE=1`
+would make the programs much smaller, but three cases need what shaking
+leaves out (functions reached by `eval` or by name), on WebAssembly too.
+
+## Build times
+
+`tests/hello.lisp` on an 8-core Linux machine:
+
+| | wall | CPU |
+|---|---|---|
+| translation (SBCL) | 1.3 s | |
+| C, `-O0` | 7 s | 81 s |
+| C, `-O1` | 45 s | 256 s |
+| C, `-O1`, `--shake` (1.9 MB of wasm) | 3.4 s | 26 s |
+
+The C is split into files of functions (`part-K.c`) and of globals
+(`globals-K.c`) that are compiled in parallel.
+
+A global whose initializer is a long constant (a quoted list of thousands of
+elements, as the tables of Flexi Streams and Babel) is one expression that
+deep: its slots are elements of an array for each class, not that many
+variables, and the depth of the operand stack is kept, not counted for each
+value (`tests/cases/long-literal-list.lisp`: translation from 27 s to 1 s,
+the whole build from 82 s to 42 s).

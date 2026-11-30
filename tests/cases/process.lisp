@@ -4,7 +4,7 @@
   (print (list out err code)))
 (print (nth-value 0 (sys::%run-program-sync "printf '%s' \"$X\"" :environment '(("X" . "from env")))))
 (print (nth-value 0 (sys::%run-program-sync '("cat") :input "given to cat")))
-(print (nth-value 0 (sys::%run-program-sync '("pwd") :directory "/tmp/")))
+(print (nth-value 0 (sys::%run-program-sync '("pwd") :directory "/")))
 (print (handler-case (sys::%run-program-sync '("no-such-program-xyz")) (error () :cannot-run)))
 ;; a process with streams, like `git cat-file --batch`
 (multiple-value-bind (process in out) (sys::%launch-program '("sh" "-c" "while read x; do echo \"got $x\"; done")

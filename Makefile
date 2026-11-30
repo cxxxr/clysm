@@ -1,5 +1,5 @@
 # Clysm — Common Lisp on WebAssembly GC
-.PHONY: all test test-all test-link test-fasl-images test-lib test-static test-system test-downstream npm test-ui test-asdf test-quicklisp test-mcclim test-swank test-threads repl selfhost fixpoint web site ansi clean
+.PHONY: all test test-native test-all test-link test-fasl-images test-lib test-static test-system test-downstream npm test-ui test-asdf test-quicklisp test-mcclim test-swank test-threads repl selfhost fixpoint web site ansi clean
 
 all: build/clysm-native.wasm
 
@@ -11,6 +11,10 @@ repl: all
 
 test:
 	tools/run-tests.sh
+
+# the cases of tests/cases built as native executables (docs/NATIVE.md)
+test-native:
+	NATIVE_C=1 tools/run-tests.sh
 
 # load a small system with the bundled ASDF (third_party/asdf)
 # install Quicklisp from scratch into build/quicklisp-test and load libraries

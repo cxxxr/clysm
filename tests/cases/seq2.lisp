@@ -41,7 +41,7 @@
 (print (assoc "b" '(("a" . 1) ("b" . 2)) :test #'equal))
 (print (member 2.0 '(1 2 3) :test #'=))
 (print (intersection '((a 1) (b 2)) '((b 3) (c 4)) :key #'car))
-(print (union '(a b) '(b c) :test #'eq))
+(print (sort (union '(a b) '(b c) :test #'eq) #'string< :key #'symbol-name)) ; (the order of UNION's result depends on the implementation)
 (print (set-difference '(1 2 3 4 5) '(2 4) :test #'=))
 (print (adjoin '(a) '((a) (b)) :test #'equal))
 (print (subst 'new 'old '(old (old) x) :test #'eq))

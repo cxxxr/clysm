@@ -1,0 +1,228 @@
+/* clysm-rt.h — the runtime of Clysm's native back end (native/wasm-c.lisp)
+ *
+ * A reference (R) is 0 (null), an i31 ((value << 1) | 1), the address of a
+ * C function (a function reference), or the address of an object of the
+ * heap: a header word (u32 type id, u32 the length of an array) and the
+ * fields or elements.  See docs/NATIVE.md. */
+#ifndef CLYSM_RT_H
+#define CLYSM_RT_H
+
+#include <stdint.h>
+#include <string.h>
+#include <stddef.h>
+
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef uint64_t u64;
+typedef int32_t i32;
+typedef int64_t i64;
+typedef float f32;
+typedef double f64;
+typedef uintptr_t R;
+typedef uint64_t v128 __attribute__((vector_size(16)));
+typedef int64_t i64x2 __attribute__((vector_size(16)));
+typedef uint32_t u32x4 __attribute__((vector_size(16)));
+typedef int32_t i32x4 __attribute__((vector_size(16)));
+
+#define RT_NORETURN __attribute__((noreturn))
+#define RT_LIKELY(x) __builtin_expect(!!(x), 1)
+#define RT_UNLIKELY(x) __builtin_expect(!!(x), 0)
+
+/* a tail call: guaranteed by GCC whatever the signatures (no argument is
+ * on the stack: those registers would not take are in rt_xargs); clang
+ * guarantees it only between identical signatures, and makes the others
+ * sibling calls when it optimizes */
+#if !defined(__clang__) && !defined(RT_NO_MUSTTAIL) && defined(__has_attribute)
+#if __has_attribute(musttail)
+#define RT_MUSTTAIL __attribute__((musttail))
+#endif
+#endif
+#ifndef RT_MUSTTAIL
+#define RT_MUSTTAIL   /* (GCC before 15, clang: a sibling call when optimized) */
+#endif
+
+/* the jumps of non-local exits: GCC's builtins (they save three words and
+ * no signal mask) where there are, _setjmp elsewhere (clang on arm64) */
+#if !defined(RT_PORTABLE_SETJMP) && (defined(__GNUC__) && !defined(__clang__) || defined(__x86_64__))
+typedef void *RtJmpBuf[5];
+#define RT_SETJMP(b) __builtin_setjmp(b)
+#define RT_LONGJMP(b) __builtin_longjmp(b, 1)
+#else
+#include <setjmp.h>
+typedef jmp_buf RtJmpBuf;
+#define RT_SETJMP(b) _setjmp(b)
+#define RT_LONGJMP(b) _longjmp(b, 1)
+#endif
+extern u64 rt_xargs[256];
+
+/* traps */
+RT_NORETURN void rt_trap(const char *what);
+RT_NORETURN void rt_cast_fail(R v);
+void rt_missing_import(const char *name);
+void rt_host_error(u32 import);        /* made by the translation */
+const char *rt_import_name(u32 import);
+
+/* objects */
+#define RT_TID(v) (*(u32 *)(v))
+#define RT_IS_TID(v, t) ((v) != 0 && !((v) & 1) && RT_TID(v) == (t))
+#define RT_IN_TIDS(v, lo, span) ((v) != 0 && !((v) & 1) && (u32)(RT_TID(v) - (lo)) <= (u32)(span))
+#define RT_FLD(ct, p, off) (*(ct *)((char *)(p) + (off)))
+#define RT_ALEN(a) (*(u32 *)((char *)(a) + 4))
+#define RT_AELT(ct, a, i) (((ct *)((char *)(a) + 8))[i])
+#define RT_ACHECK(a, i) do { if (RT_UNLIKELY((u32)(i) >= RT_ALEN(a))) rt_trap("array index out of bounds"); } while (0)
+#define RT_ARANGE(a, i, n) do { if (RT_UNLIKELY((u64)(u32)(i) + (u32)(n) > RT_ALEN(a))) rt_trap("array range out of bounds"); } while (0)
+
+#define RT_I31(x) ((R)(((u64)(x) & 0x7FFFFFFFu) << 1) | 1)
+#define RT_I31_S(v) ((u32)((i32)(u32)(v) >> 1))
+#define RT_I31_U(v) ((u32)(v) >> 1)
+
+R rt_alloc(u32 tid, u64 size);
+R rt_alloc_array(u32 tid, u32 n, u32 esize);
+R rt_array_new_data(u32 tid, u32 esize, u32 seg, u32 off, u32 n);
+void rt_array_init_data(R a, u32 esize, u32 seg, u32 i, u32 off, u32 n);
+
+/* the collector's description of the types (made by the translation) */
+typedef struct { u32 kind, size, a, b; } RtTypeDesc;  /* struct: 1 size first-offset count; array: 2 esize traced 0 */
+extern const u32 rt_ntids;
+extern const RtTypeDesc rt_types[];
+extern const u16 rt_field_offsets[];
+extern R rt_gr[];
+extern const u32 rt_nref_globals;
+
+/* non-local exits */
+typedef struct RtHandler { RtJmpBuf jb; struct RtHandler *prev; } RtHandler;
+extern RtHandler *rt_handler;
+extern R rt_exn;
+R rt_make_exn(u32 tag, u32 n);
+RT_NORETURN void rt_throw(R exn);
+#define RT_EXN_TAG(e) (*(u64 *)((char *)(e) + 8))
+#define RT_EXN_SET(e, i, ct, v) (*(ct *)((char *)(e) + 16 + 8 * (i)) = (v))
+#define RT_EXN_GET(e, i, ct) (*(ct *)((char *)(e) + 16 + 8 * (i)))
+
+/* linear memory, data, the table */
+extern u8 *rt_mem;
+extern u32 rt_mem_pages;
+extern const u32 rt_mem_initial_pages;
+u32 rt_mem_grow(u32 pages);
+extern const u8 *const rt_data[];
+extern u32 rt_data_len[];
+void rt_memory_init(u32 seg, u32 dst, u32 src, u32 n);
+extern R rt_table[];
+extern const u32 rt_table_size;
+static inline R rt_table_get(u32 i) {
+  if (RT_UNLIKELY(i >= rt_table_size)) rt_trap("table index out of bounds");
+  return rt_table[i];
+}
+
+/* made by the translation */
+void rt_init_globals(void);
+void rt_run_start(void);
+
+/* numbers */
+static inline f32 rt_f32_bits(u32 b) { f32 f; memcpy(&f, &b, 4); return f; }
+static inline f64 rt_f64_bits(u64 b) { f64 f; memcpy(&f, &b, 8); return f; }
+static inline u32 rt_bits_f32(f32 f) { u32 b; memcpy(&b, &f, 4); return b; }
+static inline u64 rt_bits_f64(f64 f) { u64 b; memcpy(&b, &f, 8); return b; }
+static inline u32 rt_rotl32(u32 a, u32 b) { b &= 31; return b ? (a << b) | (a >> (32 - b)) : a; }
+static inline u32 rt_rotr32(u32 a, u32 b) { b &= 31; return b ? (a >> b) | (a << (32 - b)) : a; }
+static inline u64 rt_rotl64(u64 a, u64 b) { b &= 63; return b ? (a << b) | (a >> (64 - b)) : a; }
+static inline u64 rt_rotr64(u64 a, u64 b) { b &= 63; return b ? (a >> b) | (a << (64 - b)) : a; }
+static inline u32 rt_clz32(u32 a) { return a ? (u32)__builtin_clz(a) : 32; }
+static inline u32 rt_ctz32(u32 a) { return a ? (u32)__builtin_ctz(a) : 32; }
+static inline u64 rt_clz64(u64 a) { return a ? (u64)__builtin_clzll(a) : 64; }
+static inline u64 rt_ctz64(u64 a) { return a ? (u64)__builtin_ctzll(a) : 64; }
+static inline u32 rt_div_s32(u32 a, u32 b) {
+  if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero");
+  if (RT_UNLIKELY(a == 0x80000000u && b == 0xFFFFFFFFu)) rt_trap("integer overflow");
+  return (u32)((i32)a / (i32)b);
+}
+static inline u32 rt_div_u32(u32 a, u32 b) { if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero"); return a / b; }
+static inline u32 rt_rem_s32(u32 a, u32 b) {
+  if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero");
+  if (RT_UNLIKELY(b == 0xFFFFFFFFu)) return 0;
+  return (u32)((i32)a % (i32)b);
+}
+static inline u32 rt_rem_u32(u32 a, u32 b) { if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero"); return a % b; }
+static inline u64 rt_div_s64(u64 a, u64 b) {
+  if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero");
+  if (RT_UNLIKELY(a == 0x8000000000000000ull && b == ~0ull)) rt_trap("integer overflow");
+  return (u64)((i64)a / (i64)b);
+}
+static inline u64 rt_div_u64(u64 a, u64 b) { if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero"); return a / b; }
+static inline u64 rt_rem_s64(u64 a, u64 b) {
+  if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero");
+  if (RT_UNLIKELY(b == ~0ull)) return 0;
+  return (u64)((i64)a % (i64)b);
+}
+static inline u64 rt_rem_u64(u64 a, u64 b) { if (RT_UNLIKELY(b == 0)) rt_trap("integer divide by zero"); return a % b; }
+
+static inline f32 rt_fminf(f32 a, f32 b) {
+  if (a != a || b != b) return __builtin_nanf("");
+  if (a == b) return rt_bits_f32(a) & 0x80000000u ? a : b;
+  return a < b ? a : b;
+}
+static inline f32 rt_fmaxf(f32 a, f32 b) {
+  if (a != a || b != b) return __builtin_nanf("");
+  if (a == b) return rt_bits_f32(a) & 0x80000000u ? b : a;
+  return a > b ? a : b;
+}
+static inline f64 rt_fmin(f64 a, f64 b) {
+  if (a != a || b != b) return __builtin_nan("");
+  if (a == b) return rt_bits_f64(a) >> 63 ? a : b;
+  return a < b ? a : b;
+}
+static inline f64 rt_fmax(f64 a, f64 b) {
+  if (a != a || b != b) return __builtin_nan("");
+  if (a == b) return rt_bits_f64(a) >> 63 ? b : a;
+  return a > b ? a : b;
+}
+
+/* float -> integer: trapping, and saturating */
+#define RT_TRUNC(name, rt, ft, lo, hi, cast)                                   \
+  static inline rt name(ft x) {                                                \
+    if (RT_UNLIKELY(x != x)) rt_trap("invalid conversion to integer");         \
+    if (RT_UNLIKELY(!(x > (ft)(lo) && x < (ft)(hi)))) rt_trap("integer overflow"); \
+    return (rt)(cast)x;                                                        \
+  }
+RT_TRUNC(rt_i32_trunc_f32_s, u32, f32, -2147483904.0, 2147483648.0, i32)
+RT_TRUNC(rt_i32_trunc_f32_u, u32, f32, -1.0, 4294967296.0, u32)
+RT_TRUNC(rt_i32_trunc_f64_s, u32, f64, -2147483649.0, 2147483648.0, i32)
+RT_TRUNC(rt_i32_trunc_f64_u, u32, f64, -1.0, 4294967296.0, u32)
+RT_TRUNC(rt_i64_trunc_f32_s, u64, f32, -9223373136366403584.0, 9223372036854775808.0, i64)
+RT_TRUNC(rt_i64_trunc_f32_u, u64, f32, -1.0, 18446744073709551616.0, u64)
+RT_TRUNC(rt_i64_trunc_f64_s, u64, f64, -9223372036854777856.0, 9223372036854775808.0, i64)
+RT_TRUNC(rt_i64_trunc_f64_u, u64, f64, -1.0, 18446744073709551616.0, u64)
+#define RT_TRUNC_SAT(name, rt, ft, st, minv, maxv, lo, hi)                     \
+  static inline rt name(ft x) {                                                \
+    if (x != x) return 0;                                                      \
+    if (x <= (ft)(lo)) return (rt)(st)(minv);                                  \
+    if (x >= (ft)(hi)) return (rt)(st)(maxv);                                  \
+    return (rt)(st)x;                                                          \
+  }
+RT_TRUNC_SAT(rt_i32_trunc_sat_f32_s, u32, f32, i32, INT32_MIN, INT32_MAX, -2147483648.0, 2147483648.0)
+RT_TRUNC_SAT(rt_i32_trunc_sat_f32_u, u32, f32, u32, 0, UINT32_MAX, -1.0, 4294967296.0)
+RT_TRUNC_SAT(rt_i32_trunc_sat_f64_s, u32, f64, i32, INT32_MIN, INT32_MAX, -2147483649.0, 2147483648.0)
+RT_TRUNC_SAT(rt_i32_trunc_sat_f64_u, u32, f64, u32, 0, UINT32_MAX, -1.0, 4294967296.0)
+RT_TRUNC_SAT(rt_i64_trunc_sat_f32_s, u64, f32, i64, INT64_MIN, INT64_MAX, -9223372036854775808.0, 9223372036854775808.0)
+RT_TRUNC_SAT(rt_i64_trunc_sat_f32_u, u64, f32, u64, 0, UINT64_MAX, -1.0, 18446744073709551616.0)
+RT_TRUNC_SAT(rt_i64_trunc_sat_f64_s, u64, f64, i64, INT64_MIN, INT64_MAX, -9223372036854775808.0, 9223372036854775808.0)
+RT_TRUNC_SAT(rt_i64_trunc_sat_f64_u, u64, f64, u64, 0, UINT64_MAX, -1.0, 18446744073709551616.0)
+
+/* SIMD */
+static inline v128 rt_i64x2_splat(u64 x) { return (v128){x, x}; }
+static inline v128 rt_i32x4_splat(u32 x) { return (v128)(u32x4){x, x, x, x}; }
+static inline v128 rt_extmul_low_u(v128 a, v128 b) {
+  u32x4 x = (u32x4)a, y = (u32x4)b; return (v128){(u64)x[0] * y[0], (u64)x[1] * y[1]};
+}
+static inline v128 rt_extmul_high_u(v128 a, v128 b) {
+  u32x4 x = (u32x4)a, y = (u32x4)b; return (v128){(u64)x[2] * y[2], (u64)x[3] * y[3]};
+}
+static inline v128 rt_extmul_low_s(v128 a, v128 b) {
+  i32x4 x = (i32x4)a, y = (i32x4)b; return (v128){(u64)((i64)x[0] * y[0]), (u64)((i64)x[1] * y[1])};
+}
+static inline v128 rt_extmul_high_s(v128 a, v128 b) {
+  i32x4 x = (i32x4)a, y = (i32x4)b; return (v128){(u64)((i64)x[2] * y[2]), (u64)((i64)x[3] * y[3])};
+}
+
+#endif

@@ -7451,6 +7451,12 @@ rounded to odd (Schubfach's rop)."
 (defhelper :lisp-recover :i-v ()
   '(:local.get 0) :ref.i31
   `(:global.get ,(sym-global 'clysm-sys::%js-recover)) '(:call (:callsym 1)) :drop)
+;; a native program (native/): what the host function of the import K that a
+;; native program has not (a JavaScript one) does when it is called, which
+;; signals an error (runtime/native.lisp)
+(defhelper :native-host-error :i-v ()
+  '(:local.get 0) :ref.i31
+  `(:global.get ,(sym-global 'clysm-sys::%native-host-error)) '(:call (:callsym 1)) :drop)
 ;; the same for a function of JS:ASYNC-FUNCTION (called through WebAssembly.promising)
 (defhelper :lisp-apply-async :xx-x ()
   '(:local.get 0) '(:struct.new :foreign) '(:local.get 1) '(:struct.new :foreign)
@@ -9166,3 +9172,96 @@ baseline compiler, which compiles IMAGE_LOAD, does not inline calls."
   '(:local.get iv) '(:i32.const 0) '(:local.get o) '(:i32.const 0) '(:local.get o) :array.len '(:array.copy :vector :vector)
   '(:local.get v) '(:local.get n) '(:i32.const 1) :i32.sub '(:local.get iv) '(:array.set :vector)
   '(:local.get v))
+
+;;; ------------------------------------------------------------
+;;; Calls of C functions (the native back end, native/wasm-c.lisp)
+;;; ------------------------------------------------------------
+;;;
+;;; (SYS::%C-CALL "name" "sig" arg...) calls the C function NAME,
+;;; (SYS::%C-CALL-POINTER "sig" address arg...) the C function at ADDRESS, and
+;;; (SYS::%C-OP "op" "sig" arg...) does what the translation does in place
+;;; (reads and writes of memory, addresses: see *C-OPS* there).  Each is an
+;;; import of the module ("c" "name:sig", "cptr" "sig", "cop" "op:sig"),
+;;; which the native back end makes a call of the C function; a module that
+;;; has one runs only there.  SIG is the C types of the result and of the
+;;; parameters, a letter each, as "i(pL)": v void (a result), c/C int8 and
+;;; uint8, s/S int16 and uint16, i/I int32 and uint32, l/L int64 and uint64,
+;;; p a pointer (an integer), f float, d double, o a Lisp object as it is; a
+;;; dot before the parameters given to a variadic function.  An argument of
+;;; an integer type is any integer (its low bits), of a float type a real;
+;;; a result is an integer, a float, an object, or NIL for v.
+
+(defun c-sig-parts (sig)
+  "(values result-letter param-letters) of the signature SIG."
+  (let ((open (position #\( sig)))
+    (unless (and open (eql (char sig (1- (length sig))) #\)) (= open 1))
+      (error "the C signature ~S is not R(PARAMS)" sig))
+    (values (char sig 0) (remove #\. (coerce (subseq sig 2 (1- (length sig))) 'list)))))
+
+(defun c-letter-valtype (c)
+  (ecase c
+    ((#\c #\C #\s #\S #\i #\I) :i32)
+    ((#\l #\L #\p) :i64)
+    (#\f :f32) (#\d :f64) (#\o :eqref)))
+
+(defun c-arg-code (c code)
+  (ecase c
+    ((#\c #\C #\s #\S #\i #\I) `(,@code (:call :int-i64) :i32.wrap_i64))
+    ((#\l #\L #\p) `(,@code (:call :int-i64)))
+    (#\f `(,@code (:call :to-f64) :f32.demote_f64))
+    (#\d `(,@code (:call :to-f64)))
+    (#\o code)))
+
+(defun c-result-code (c)
+  (ecase c
+    (#\v (nil-code))
+    ((#\c #\s #\i) '(:i64.extend_i32_s (:call :i64-int)))
+    ((#\C #\S #\I) '(:i64.extend_i32_u (:call :i64-int)))
+    (#\l '((:call :i64-int)))
+    ((#\L #\p) '((:call :u64-int)))
+    (#\f '((:struct.new :single)))
+    (#\d '((:struct.new :double)))
+    (#\o nil)))
+
+(defun c-import (module field sig &optional pointer)
+  "The name of the import of MODULE/FIELD of the C signature SIG (added to
+the module when it is not there); POINTER: the first parameter is the
+address of the function."
+  (multiple-value-bind (r params) (c-sig-parts sig)
+    (let* ((name (list :c-import module field))
+           (tn (list :c-type (if pointer "p" "") sig)))
+      (unless (gethash tn *extra-types*)
+        (setf (gethash tn *extra-types*) t)
+        (add-type *m* tn `(:func (,@(when pointer '(:i64)) ,@(mapcar #'c-letter-valtype params))
+                                 ,(if (char= r #\v) nil (list (c-letter-valtype r))))))
+      (unless (func-defined-p *m* name)
+        (clysm-wasm::add-late-import-func *m* name tn module field))
+      name)))
+
+(defun c-call-node (module field sig args env &optional pointer)
+  (unless (stringp sig) (error "the C signature of ~A is not a constant string" field))
+  (multiple-value-bind (r params) (c-sig-parts sig)
+    (unless (= (length args) (+ (length params) (if pointer 1 0)))
+      (error "~A takes ~D arguments (~A), not ~D" field (length params) sig (length args)))
+    `(:prim ,(make-prim :name 'clysm-sys::%c-call :nargs (length args) :kind :value
+                        :fn (lambda (argv)
+                              (let ((import (c-import module field sig pointer)))
+                                `(,@(when pointer (c-arg-code #\p (pop argv)))
+                                  ,@(loop for c in params for code in argv append (c-arg-code c code))
+                                  (:call ,import)
+                                  ,@(c-result-code r)))))
+            ,@(convert-args args env))))
+
+(defnative clysm-sys::%c-call (form env)
+  (destructuring-bind (name sig &rest args) (rest form)
+    (unless (stringp name) (error "the name of the C function of ~S is not a constant string" form))
+    (c-call-node "c" (format nil "~A:~A" name sig) sig args env)))
+
+(defnative clysm-sys::%c-call-pointer (form env)
+  (destructuring-bind (sig &rest args) (rest form)
+    (c-call-node "cptr" sig sig args env t)))
+
+(defnative clysm-sys::%c-op (form env)
+  (destructuring-bind (op sig &rest args) (rest form)
+    (unless (stringp op) (error "the operation of ~S is not a constant string" form))
+    (c-call-node "cop" (format nil "~A:~A" op sig) sig args env)))
