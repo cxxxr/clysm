@@ -949,6 +949,8 @@ init.c and part-K.c."
 
 (defconstant +globals-per-function+ 200)
 
+(defconstant +init-lines-per-function+ 20000)
+
 (defun write-globals (dir &key (per-file 2000))
   "The initializers of the globals, in order: a function of each 200 globals,
 in files of PER-FILE globals (globals-K.c)."
@@ -973,8 +975,6 @@ in files of PER-FILE globals (globals-K.c)."
                                  do (let ((*stack* nil) (*labels* nil))
                                       (emit-body (third g))
                                       (emit "~A = ~A;" (aref *global-exprs* i) (pop-val)))))))
-               (emit "void init_globals_~D(void) {" c)
-               ;; (the arrays are on the stack, which the collector scans)
                (let ((sizes nil))
                  (maphash (lambda (k v)
                             (declare (ignore v))
@@ -982,11 +982,50 @@ in files of PER-FILE globals (globals-K.c)."
                               (if e (setf (cdr e) (max (cdr e) (1+ (car k))))
                                   (push (cons (cdr k) (1+ (car k))) sizes))))
                           *slots*)
-                 (loop for (class . size) in sizes
-                       do (emit "~A S~(~A~)[~D];" (ctype class) class size)))
-               (write-string code *out*)
-               (emit "}"))))
+                 ;; a long initializer (a constant list of many thousand
+                 ;; elements) is cut into functions of its own, which a C
+                 ;; compiler takes in time and memory linear in the size;
+                 ;; they share the arrays of the slots
+                 (let ((pieces (split-statements code +init-lines-per-function+)))
+                   (when (rest pieces)
+                     (loop for piece in pieces for j from 0
+                           do (emit "static void init_globals_~D_~D(~{~A~^, ~}) {" c j
+                                    (or (loop for (class) in sizes
+                                              collect (format nil "~A *S~(~A~)" (ctype class) class))
+                                        '("void")))
+                              (write-string piece *out*)
+                              (emit "}")))
+                   (emit "void init_globals_~D(void) {" c)
+                   ;; (the arrays are on the stack, which the collector scans)
+                   (loop for (class . size) in sizes
+                         do (emit "~A S~(~A~)[~D];" (ctype class) class size))
+                   (if (rest pieces)
+                       (loop for j below (length pieces)
+                             do (emit "init_globals_~D_~D(~{S~(~A~)~^, ~});" c j (mapcar #'car sizes)))
+                       (write-string code *out*))
+                   (emit "}"))))))
       (when out (close out)))))
+
+
+(defun split-statements (code limit)
+  "CODE (lines of C statements) in pieces of about LIMIT lines, each cut
+where no block is open (outside braces and strings)."
+  (let ((pieces nil) (start 0) (depth 0) (lines 0) (in-string nil) (escape nil))
+    (dotimes (i (length code))
+      (let ((ch (char code i)))
+        (cond (escape (setf escape nil))
+              (in-string (case ch (#\\ (setf escape t)) (#\" (setf in-string nil))))
+              (t (case ch
+                   (#\" (setf in-string t))
+                   (#\{ (incf depth))
+                   (#\} (decf depth))
+                   (#\Newline
+                    (incf lines)
+                    (when (and (zerop depth) (>= lines limit))
+                      (push (subseq code start (1+ i)) pieces)
+                      (setf start (1+ i) lines 0))))))))
+    (when (< start (length code)) (push (subseq code start) pieces))
+    (or (nreverse pieces) (list code))))
 
 (defun write-init (nref)
   (emit "#include \"module.h\"")
