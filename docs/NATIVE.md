@@ -147,3 +147,10 @@ leaves out (functions reached by `eval` or by name), on WebAssembly too.
 
 The C is split into files of functions (`part-K.c`) and of globals
 (`globals-K.c`) that are compiled in parallel.
+
+A global whose initializer is a long constant (a quoted list of thousands of
+elements, as the tables of Flexi Streams and Babel) is one expression that
+deep: its slots are elements of an array for each class, not that many
+variables, and the depth of the operand stack is kept, not counted for each
+value (`tests/cases/long-literal-list.lisp`: translation from 27 s to 1 s,
+the whole build from 82 s to 42 s).

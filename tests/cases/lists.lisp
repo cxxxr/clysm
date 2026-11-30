@@ -32,7 +32,7 @@
   (setf (getf pl :b) 2)
   (setf (getf pl :a) 10)
   (print pl))
-(print (union '(1 2 3) '(3 4 5)))
+(print (sort (union '(1 2 3) '(3 4 5)) #'<)) ; (UNION's order depends on the implementation)
 (print (intersection '(1 2 3 4) '(3 4 5)))
 (print (set-difference '(1 2 3 4) '(2 4)))
 (print (subsetp '(1 2) '(1 2 3)))

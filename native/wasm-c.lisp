@@ -129,21 +129,40 @@
 (defstruct lab name kind arity base tries)
 (defvar *musttail* "RT_MUSTTAIL")
 
+(defvar *slot-arrays* nil
+  "True where the slots are elements of an array for each class (the
+initializers of the globals: a long constant, such as a quoted list of
+thousands of elements, is that many slots deep, and C compilers take long
+over that many variables).")
+
 (defun slot (depth class)
   (setf (gethash (cons depth class) *slots*) t)
-  (format nil "s~D~(~A~)" depth class))
+  (if *slot-arrays*
+      (format nil "S~(~A~)[~D]" class depth)
+      (format nil "s~D~(~A~)" depth class)))
 
-(defun depth () (length *stack*))
+(defvar *depth-cache* (cons nil 0)
+  "(stack . its length): the depth of a stack that was pushed or popped last,
+without counting it again (a long constant is thousands of values deep).")
+
+(defun depth ()
+  (if (eq (car *depth-cache*) *stack*)
+      (cdr *depth-cache*)
+      (let ((d (length *stack*)))
+        (setf *depth-cache* (cons *stack* d))
+        d)))
 
 (defun push-val (class)
-  (let ((s (slot (depth) class)))
+  (let* ((d (depth)) (s (slot d class)))
     (push class *stack*)
+    (setf *depth-cache* (cons *stack* (1+ d)))
     s))
 
 (defun pop-val ()
-  (let ((class (pop *stack*)))
+  (let ((d (depth)) (class (pop *stack*)))
     (unless class (error "wasm-c: operand stack underflow in function ~D" (wfunc-index *func*)))
-    (slot (depth) class)))
+    (setf *depth-cache* (cons *stack* (1- d)))
+    (slot (1- d) class)))
 
 (defun top-class () (first *stack*))
 
@@ -946,7 +965,7 @@ in files of PER-FILE globals (globals-K.c)."
                  (*func* (make-wfunc :index -1 :locals nil :body nil))
                  (*local-classes* nil) (*tries* nil) (*has-try* nil) (*handlers* nil)
                  (*slots* (make-hash-table :test 'equal)) (*label-counter* 0) (*results* nil)
-                 (*multi-result* nil))
+                 (*multi-result* nil) (*slot-arrays* t))
              (let ((code (with-output-to-string (*out*)
                            (loop for i from (* c +globals-per-function+)
                                    below (min n (* (1+ c) +globals-per-function+))
@@ -955,8 +974,16 @@ in files of PER-FILE globals (globals-K.c)."
                                       (emit-body (third g))
                                       (emit "~A = ~A;" (aref *global-exprs* i) (pop-val)))))))
                (emit "void init_globals_~D(void) {" c)
-               (maphash (lambda (k v) (declare (ignore v)) (emit "~A s~D~(~A~);" (ctype (cdr k)) (car k) (cdr k)))
-                        *slots*)
+               ;; (the arrays are on the stack, which the collector scans)
+               (let ((sizes nil))
+                 (maphash (lambda (k v)
+                            (declare (ignore v))
+                            (let ((e (assoc (cdr k) sizes)))
+                              (if e (setf (cdr e) (max (cdr e) (1+ (car k))))
+                                  (push (cons (cdr k) (1+ (car k))) sizes))))
+                          *slots*)
+                 (loop for (class . size) in sizes
+                       do (emit "~A S~(~A~)[~D];" (ctype class) class size)))
                (write-string code *out*)
                (emit "}"))))
       (when out (close out)))))
