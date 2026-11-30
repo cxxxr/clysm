@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Compare Clysm against SBCL on every tests/cases/*.lisp file.
 # A file NAME.expected overrides the SBCL output.
 # With INTERP=1 the files are run by the in-image evaluator (bin/clysm script)
