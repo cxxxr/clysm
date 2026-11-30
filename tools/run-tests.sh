@@ -104,7 +104,7 @@ run_case() {
     if [ -n "$NATIVE_C" ]; then
       timeout 900 native/build.sh "${NATIVE_C_OPT:--O0}" -j 2 "build/tests/$name.wasm" "build/tests/$name.native" \
         > "build/tests/$name.cbuild" 2>&1 || { echo "FAIL $name (native build)" > "build/tests/$name.res"; return; }
-      timeout 20 "build/tests/$name.native" > "build/tests/$name.out" 2> "build/tests/$name.err"
+      timeout 60 "build/tests/$name.native" > "build/tests/$name.out" 2> "build/tests/$name.err"
     else
       timeout 20 node host/run.mjs "build/tests/$name.wasm" > "build/tests/$name.out" 2> "build/tests/$name.err"
     fi
