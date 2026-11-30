@@ -28,7 +28,7 @@ runs:
         if [ "$(uname -s)" = Darwin ]; then
           if [ ! -x "$PREFIX/bin/sbcl" ]; then
             brew install sbcl > /dev/null
-            curl -sfL -o sbcl.tar.bz2 "https://downloads.sourceforge.net/project/sbcl/sbcl/$VERSION/sbcl-$VERSION-source.tar.bz2"
+            curl -sfL --retry 5 --retry-all-errors --retry-delay 5 -o sbcl.tar.bz2 "https://downloads.sourceforge.net/project/sbcl/sbcl/$VERSION/sbcl-$VERSION-source.tar.bz2"
             tar xjf sbcl.tar.bz2
             cd "sbcl-$VERSION"
             sh make.sh --prefix="$PREFIX" --xc-host="$(brew --prefix)/bin/sbcl --non-interactive --no-sysinit --no-userinit" > "$RUNNER_TEMP/sbcl-build.log" 2>&1 \
@@ -39,7 +39,7 @@ runs:
           echo "$PREFIX/bin" >> "$GITHUB_PATH"
           "$PREFIX/bin/sbcl" --version
         else
-          curl -sfL -o sbcl.tar.bz2 "https://downloads.sourceforge.net/project/sbcl/sbcl/$VERSION/sbcl-$VERSION-x86-64-linux-binary.tar.bz2"
+          curl -sfL --retry 5 --retry-all-errors --retry-delay 5 -o sbcl.tar.bz2 "https://downloads.sourceforge.net/project/sbcl/sbcl/$VERSION/sbcl-$VERSION-x86-64-linux-binary.tar.bz2"
           tar xjf sbcl.tar.bz2
           cd "sbcl-$VERSION-x86-64-linux"
           sudo sh install.sh > /dev/null
