@@ -4,7 +4,8 @@ twice at toplevel: the definition loaded later (tools/runtime-files.lisp gives
 the order) silently replaces the earlier one, as a stub of
 UPGRADED-COMPLEX-PART-TYPE in misc.lisp once replaced the real one in
 subtypep.lisp.  A name that is meant to be defined again is listed in
-ALLOWED with the reason."""
+ALLOWED with the reason.  A definition after a line #-clysm-native is not
+in a native program, which has its own (runtime/native.lisp)."""
 import collections, os, re, sys
 
 ALLOWED = {
@@ -17,7 +18,11 @@ defs = collections.defaultdict(list)
 for name in order:
     path = os.path.join(root, 'runtime', name + '.lisp')
     with open(path, encoding='utf-8') as f:
+        previous = ''
         for i, line in enumerate(f, 1):
+            guarded, previous = previous.strip() == '#-clysm-native', line
+            if guarded:
+                continue
             m = re.match(r'\((defun|defmacro|defgeneric) +(\(setf [^)\s]+\)|[^\s()]+)', line)
             # a name with a comma is a template inside a macro
             if m and ',' not in m.group(2):

@@ -1,0 +1,458 @@
+;;;; native.lisp — the host of a native program (native/, docs/NATIVE.md)
+;;;;
+;;;; A program compiled for the native back end has :CLYSM-NATIVE in its
+;;;; features; there the functions of the host that the other files of the
+;;;; runtime ask of JavaScript (Node.js's fs and process) are these, which
+;;;; call the C library (SYS::%C-CALL, src/prims.lisp; the helpers of
+;;;; native/rt/posix.c).  A function of JavaScript called in a native program
+;;;; signals an error (%NATIVE-HOST-ERROR).
+
+#+clysm-native
+(progn
+
+(defun %native-host-error (k)
+  "Called by the host function of the import K that a native program has not."
+  (error "~A is not available in a native program (it needs JavaScript)"
+         (%from-c-string (%c-call "rt_import_name" "p(I)" k))))
+
+;;; ------------------------------------------------------------
+;;; Strings of C
+;;; ------------------------------------------------------------
+
+(defun %c-string (string)
+  "STRING as the octets of a C string (UTF-8, then a NUL), an octet vector
+whose address (%C-DATA) a C function can be given while it is referred to."
+  (let* ((s (string string))
+         (n (length s))
+         (len 0))
+    (dotimes (i n)
+      (let ((c (char-code (char s i))))
+        (setq len (+ len (cond ((< c #x80) 1) ((< c #x800) 2) ((< c #x10000) 3) (t 4))))))
+    (let ((v (%make-bytes (1+ len))) (j 0))
+      (flet ((put (b) (%set-bytes-ref v j b) (setq j (1+ j))))
+        (dotimes (i n)
+          (let ((c (char-code (char s i))))
+            (cond ((< c #x80) (put c))
+                  ((< c #x800) (put (logior #xC0 (ash c -6))) (put (logior #x80 (logand c #x3F))))
+                  ((< c #x10000)
+                   (put (logior #xE0 (ash c -12))) (put (logior #x80 (logand (ash c -6) #x3F)))
+                   (put (logior #x80 (logand c #x3F))))
+                  (t (put (logior #xF0 (ash c -18))) (put (logior #x80 (logand (ash c -12) #x3F)))
+                     (put (logior #x80 (logand (ash c -6) #x3F))) (put (logior #x80 (logand c #x3F)))))))
+        (put 0))
+      v)))
+
+(defmacro %c-data (vector)
+  "The address of the elements of the octet vector VECTOR (an object that does
+not move: valid while VECTOR is referred to)."
+  `(%c-op "data" "p(o)" ,vector))
+
+(defun %from-c-string (address &optional free)
+  "The Lisp string of the C string (UTF-8) at ADDRESS, or NIL for a null
+pointer; FREE: the C string is then freed."
+  (if (eql address 0)
+      nil
+      (let* ((n (%c-call "strlen" "L(p)" address))
+             (v (%make-bytes n)))
+        (%c-call "memcpy" "p(ppL)" (%c-data v) address n)
+        (when free (%c-call "free" "v(p)" address))
+        (%utf8-decode v 0 n))))
+
+(defmacro %with-c-string ((var string) &body body)
+  "BODY with VAR the address of STRING as a C string."
+  (let ((v (gensym)))
+    `(let* ((,v (%c-string ,string)) (,var (%c-data ,v)))
+       (multiple-value-prog1 (progn ,@body) (%touch ,v)))))
+
+(defun %touch (x) x)
+
+;;; ------------------------------------------------------------
+;;; Files (runtime/pathname.lisp and stream.lisp: the host's file system)
+;;; ------------------------------------------------------------
+
+(defun %host-fs () :native)
+
+(defun %native-file-kind (name)
+  "0: no file NAME, 1: a file, 2: a directory, 3: something else."
+  (%with-c-string (p name) (%c-call "clysm_file_kind" "i(p)" p)))
+
+(defun %file-exists-p (native) (/= 0 (%native-file-kind native)))
+
+(defun %host-directory-p (fs native)
+  (declare (ignore fs))
+  (= 2 (%native-file-kind native)))
+
+(defun %host-rename-file (old new)
+  (%with-c-string (o old)
+    (%with-c-string (n new)
+      (= 0 (%c-call "rename" "i(pp)" o n)))))
+
+(defun %native-realpath (name)
+  (%with-c-string (p name) (%from-c-string (%c-call "clysm_realpath" "p(p)" p) t)))
+
+(defun %fs-read-octets (fs name)
+  (declare (ignore fs))
+  (%with-c-string (p name)
+    (let ((size (%c-call "clysm_file_size" "l(p)" p)))
+      (and (>= size 0)
+           (/= 2 (%c-call "clysm_file_kind" "i(p)" p))
+           (let* ((v (%make-bytes size))
+                  (n (%c-call "clysm_read_file" "l(ppl)" p (%c-data v) size)))
+             (cond ((< n 0) nil)
+                   ((= n size) v)
+                   (t (subseq v 0 n))))))))
+
+(defun %fs-write-octets (fs name octets n)
+  (declare (ignore fs))
+  (let ((v (if (%bytes-p octets)
+               octets
+               (let ((b (%make-bytes n))) (dotimes (i n b) (%set-bytes-ref b i (aref octets i)))))))
+    (%with-c-string (p name)
+      (= 0 (%c-call "clysm_write_file" "i(ppl)" p (%c-data v) n)))))
+
+(defun %truename-or-nil (x)
+  (let* ((p (%fs-pathname x)) (name (%native-name p)) (kind (%native-file-kind name)))
+    (and (/= kind 0)
+         (let ((real (or (%native-realpath name) name)))
+           (pathname (if (and (= kind 2) (not (and (> (length real) 0) (char= (char real (1- (length real))) #\/))))
+                         (concatenate 'string real "/")
+                         real))))))
+
+(defun delete-file (x)
+  (let* ((p (%fs-pathname x)) (name (%native-name p)) (kind (%native-file-kind name)))
+    (when (= kind 0)
+      (error 'file-error :pathname x :format-control "cannot delete ~A: no such file"
+                         :format-arguments (list name)))
+    (unless (= 0 (%with-c-string (c name)
+                   (if (= kind 2) (%c-call "rmdir" "i(p)" c) (%c-call "unlink" "i(p)" c))))
+      (error 'file-error :pathname x :format-control "cannot delete ~A (error ~D)"
+                         :format-arguments (list name (%c-call "clysm_errno" "i()"))))
+    (when (%streamp x) (setf (stream-open x) nil (stream-fast x) nil (stream-fast-out x) nil))
+    t))
+
+(defun rename-file (from to)
+  (let* ((from-path (%fs-pathname from))
+         (old-true (truename from))
+         (old (%native-name from-path))
+         (new-path (merge-pathnames to from-path))
+         (new (%native-name new-path)))
+    (when (wild-pathname-p new-path)
+      (error 'file-error :pathname to :format-control "wild pathname ~A not allowed here"
+                         :format-arguments (list (namestring new-path))))
+    (unless (%host-rename-file old new)
+      (error 'file-error :pathname from :format-control "cannot rename ~A (error ~D)"
+                         :format-arguments (list old (%c-call "clysm_errno" "i()"))))
+    (values new-path old-true (truename new-path))))
+
+(defun ensure-directories-exist (p &key verbose)
+  (declare (ignore verbose))
+  (let* ((path (pathname p)))
+    (when (wild-pathname-p path :directory)
+      (error 'file-error :pathname path :format-control "wild directory in ~A"
+                         :format-arguments (list (namestring path))))
+    (let* ((dir (let ((p (%physical path)))
+                  (concatenate 'string (%device-prefix (pathname-device p)) (directory-namestring p))))
+           (existed (or (equal dir "") (/= 0 (%native-file-kind dir)))))
+      (unless existed
+        (unless (= 0 (%with-c-string (c dir) (%c-call "clysm_mkdirs" "i(p)" c)))
+          (error 'file-error :pathname path :format-control "cannot make the directory ~A"
+                             :format-arguments (list dir))))
+      (values p (not existed)))))
+
+(defun file-write-date (p)
+  (let* ((path (%fs-pathname p)) (name (%native-name path))
+         (s (%with-c-string (c name) (%c-call "clysm_file_mtime" "d(p)" c))))
+    (and (>= s 0) (+ +unix-epoch-offset+ (floor s)))))
+
+(defun %dir-entries (fs dir)
+  "The entries of the directory DIR (a string ending in / or empty), as a list
+of (name . directory-p)."
+  (declare (ignore fs))
+  (let* ((d (if (string= dir "") "." dir))
+         (handle (%with-c-string (c d) (%c-call "opendir" "p(p)" c))))
+    (unless (eql handle 0)
+      (let ((r nil))
+        (unwind-protect
+             (loop (let ((name (%from-c-string (%c-call "clysm_readdir" "p(p)" handle))))
+                     (unless name (return))
+                     (push (cons name (= 2 (%native-file-kind (concatenate 'string dir name)))) r)))
+          (%c-call "closedir" "i(p)" handle))
+        (nreverse r)))))
+
+(defun %delete-directory (directory)
+  "Delete the empty directory DIRECTORY."
+  (unless (= 0 (%with-c-string (c (%native-name (%fs-pathname directory))) (%c-call "rmdir" "i(p)" c)))
+    (error 'file-error :pathname directory))
+  t)
+
+;;; ------------------------------------------------------------
+;;; The process
+;;; ------------------------------------------------------------
+
+(defun %init-host-features ()
+  "Add the host operating system to *FEATURES* (CLHS 24.1.2.1.1)."
+  (let ((platform (%from-c-string (%c-call "clysm_platform" "p()"))))
+    (dolist (f (cond ((string= platform "linux") '(:unix :linux))
+                     ((string= platform "darwin") '(:unix :darwin :bsd))
+                     ((string= platform "freebsd") '(:unix :bsd :freebsd))
+                     (t '(:unix))))
+      (pushnew f *features*))))
+
+(defun %getenv (name)
+  "The value of the environment variable NAME, or NIL."
+  (%with-c-string (c name) (%from-c-string (%c-call "getenv" "p(p)" c))))
+
+(defun %setenv (name value)
+  "Set the environment variable NAME to VALUE (a string), or unset it when
+VALUE is NIL."
+  (%with-c-string (n name)
+    (if value
+        (%with-c-string (v value) (%c-call "setenv" "i(ppi)" n v 1))
+        (%c-call "unsetenv" "i(p)" n)))
+  value)
+
+(defun %getcwd ()
+  "The working directory, as a string ending in a slash."
+  (let ((cwd (%from-c-string (%c-call "clysm_getcwd" "p()") t)))
+    (if cwd
+        (if (and (> (length cwd) 0) (char= (char cwd (1- (length cwd))) #\/)) cwd (concatenate 'string cwd "/"))
+        (namestring *default-pathname-defaults*))))
+
+(defun %chdir (directory)
+  (%with-c-string (c (namestring directory)) (= 0 (%c-call "chdir" "i(p)" c))))
+
+(defun %native-random-seed () (%c-call "clysm_random_seed" "i()"))
+
+
+;;; ------------------------------------------------------------
+;;; Subprocesses (runtime/process.lisp), started by native/rt/process.c
+;;; ------------------------------------------------------------
+
+(defun %c-int32-array (values)
+  (let ((v (%make-bytes (* 4 (max 1 (length values))))))
+    (loop for x in values for i from 0
+          do (%c-op "store" "v(pi)" (+ (%c-data v) (* 4 i)) x))
+    v))
+
+(defun %c-int32-ref (v i) (%c-op "load" "i(p)" (+ (%c-data v) (* 4 i))))
+
+(defun %c-string-array (strings)
+  "The C strings STRINGS and an array of their addresses ending in NULL:
+(values array strings), both to be referred to while the array is used."
+  (let* ((cs (mapcar #'%c-string strings))
+         (v (%make-bytes (* 8 (1+ (length cs))))))
+    (loop for c in cs for i from 0
+          do (%c-op "store" "v(pL)" (+ (%c-data v) (* 8 i)) (%c-data c)))
+    (%c-op "store" "v(pL)" (+ (%c-data v) (* 8 (length cs))) 0)
+    (values v cs)))
+
+;;; a process: its id, and this process's ends of its pipes (or NIL), and
+;;; the octets of an unfinished character read from each
+(defstruct (%native-process (:constructor %make-native-process (pid in out err)))
+  pid in out err (pending-out nil) (pending-err nil))
+
+(defvar *%native-processes* (make-hash-table))
+
+(defun %native-environment (environment)
+  (when environment
+    (mapcar (lambda (e) (if (consp e) (format nil "~A=~A" (car e) (cdr e)) e)) environment)))
+
+(defun %native-stdio (x direction)
+  "(values mode fd) of the stream specifier X of a process."
+  (cond ((eq x :stream) (values 2 -1))
+        ((member x '(:interactive :inherit)) (values 1 -1))
+        ((member x '(nil :ignore)) (values 0 -1))
+        ((eq x :output) (values 4 -1))
+        ((or (stringp x) (pathnamep x))
+         (let ((fd (%with-c-string (c (%native-name (pathname x)))
+                     (%c-call "clysm_open_for" "i(pi)" c (ecase direction (:input 0) (:output 1) (:append 2))))))
+           (when (< fd 0)
+             (error 'file-error :pathname x :format-control "cannot open ~A for a process"
+                                :format-arguments (list (namestring x))))
+           (values 3 fd)))
+        (t (error "~S is not a stream specifier for a process here" x))))
+
+(defun %native-spawn (command input output error-output directory environment
+                      &key (if-output-exists :supersede) (if-error-output-exists :supersede))
+  "Starts COMMAND; returns the id of its %NATIVE-PROCESS."
+  (let ((argv (if (stringp command) (list "/bin/sh" "-c" command) (mapcar #'%program-argument command))))
+    (multiple-value-bind (m0 f0) (%native-stdio input :input)
+      (multiple-value-bind (m1 f1) (%native-stdio output (if (eq if-output-exists :append) :append :output))
+        (multiple-value-bind (m2 f2) (%native-stdio error-output
+                                                    (if (eq if-error-output-exists :append) :append :output))
+          (multiple-value-bind (args arg-strings) (%c-string-array argv)
+            (multiple-value-bind (env env-strings)
+                (if environment (%c-string-array (%native-environment environment)) (values nil nil))
+              (let* ((modes (%c-int32-array (list m0 m1 m2)))
+                     (fds (%c-int32-array (list f0 f1 f2)))
+                     (cwd (and directory (%c-string (%native-name (pathname directory)))))
+                     (pid (%c-call "clysm_spawn" "l(ppppp)" (%c-data args) (if env (%c-data env) 0)
+                                   (if cwd (%c-data cwd) 0) (%c-data modes) (%c-data fds))))
+                (%touch (list arg-strings env-strings))
+                (dolist (fd (list f0 f1 f2)) (when (>= fd 0) (%c-call "close" "i(i)" fd)))
+                (when (< pid 0)
+                  (error "Cannot run ~S: error ~D" command (- pid)))
+                (let ((id pid))
+                  (setf (gethash id *%native-processes*)
+                        (%make-native-process pid (and (= m0 2) (%c-int32-ref fds 0))
+                                              (and (= m1 2) (%c-int32-ref fds 1)) (and (= m2 2) (%c-int32-ref fds 2))))
+                  id)))))))))
+
+(defun %native-proc (id) (or (gethash id *%native-processes*) (error "no process ~S" id)))
+
+(defun %native-read-octets (fd n)
+  "Up to N octets read from FD (waiting for one), or NIL at its end."
+  (let* ((v (%make-bytes n)) (k (%c-call "clysm_read" "l(ipl)" fd (%c-data v) n)))
+    (and (> k 0) (if (= k n) v (subseq v 0 k)))))
+
+(defun %native-read-text (p fd n)
+  (let* ((which (if (eql fd 1) :out :err))
+         (pending (if (eq which :out) (%native-process-pending-out p) (%native-process-pending-err p)))
+         (o (%native-read-octets (if (eq which :out) (%native-process-out p) (%native-process-err p)) n)))
+    (cond ((and (null o) (null pending)) nil)
+          (t (let* ((all (if pending (concatenate '(vector (unsigned-byte 8)) pending (or o #())) o))
+                    (bytes (let ((b (%make-bytes (length all)))) (dotimes (i (length all) b) (%set-bytes-ref b i (aref all i)))))
+                    (end (length bytes)))
+               ;; (an unfinished UTF-8 sequence at the end waits for the next read)
+               (when o
+                 (let ((start (max 0 (- end 3))))
+                   (loop for i from (1- end) downto start
+                         for b = (%bytes-ref bytes i)
+                         do (cond ((< b #x80) (return))
+                                  ((>= b #xC0)
+                                   (let ((need (cond ((>= b #xF0) 4) ((>= b #xE0) 3) (t 2))))
+                                     (when (< (- end i) need) (setq end i))
+                                     (return)))))))
+               (let ((rest (and (< end (length bytes)) (subseq bytes end))))
+                 (if (eq which :out)
+                     (setf (%native-process-pending-out p) rest)
+                     (setf (%native-process-pending-err p) rest)))
+               (%utf8-decode bytes 0 end))))))
+
+(defun %process-manager-call (op &rest args)
+  (let ((p (%native-proc (first args))))
+    (cond ((string= op "readText") (%native-read-text p (second args) (third args)))
+          ((string= op "read")
+           (%native-read-octets (if (eql (second args) 1) (%native-process-out p) (%native-process-err p))
+                                (third args)))
+          ((string= op "available")
+           (let ((fd (if (eql (second args) 1) (%native-process-out p) (%native-process-err p))))
+             (and fd (= 1 (%c-call "clysm_readable" "i(i)" fd)))))
+          ((string= op "write")
+           (let ((c (%c-string (second args))))
+             (%c-call "clysm_write_all" "i(ipl)" (%native-process-in p) (%c-data c) (1- (length c)))))
+          ((string= op "closeInput")
+           (when (%native-process-in p)
+             (%c-call "close" "i(i)" (%native-process-in p))
+             (setf (%native-process-in p) nil)))
+          ((string= op "pid") (%native-process-pid p))
+          ((string= op "kill") (%c-call "kill" "i(li)" (%native-process-pid p) (if (equal (second args) "SIGKILL") 9 15)))
+          (t (error "no process operation ~A" op)))))
+
+(defun %process-fill (s)
+  "Read the next chunk of the process output into the buffer of S; false at its end."
+  (with-slots (process fd buffer index eof) s
+    (if eof
+        nil
+        (let ((chunk (if (typep s '%process-input)
+                         (%process-manager-call "readText" (%process-id process) fd 65536)
+                         (%process-manager-call "read" (%process-id process) fd 65536))))
+          (if (null chunk)
+              (progn (setf eof t) nil)
+              (progn (setf buffer chunk index 0) t))))))
+
+(defun %native-finish (process code signal)
+  (setf (%process-exit-code process) code
+        (%process-signal process) (and signal (/= signal 0) signal))
+  (let ((p (gethash (%process-id process) *%native-processes*)))
+    (when p
+      (dolist (fd (list (%native-process-in p) (%native-process-out p) (%native-process-err p)))
+        (when fd (%c-call "close" "i(i)" fd)))
+      (remhash (%process-id process) *%native-processes*))))
+
+(defun %process-wait (process)
+  "Wait until PROCESS exits; return its exit code (128 plus the number of the
+signal that ended it) and the signal number or NIL."
+  (unless (%process-exit-code process)
+    (let* ((sig (%c-int32-array '(0)))
+           (code (%c-call "clysm_wait" "i(lip)" (%native-process-pid (%native-proc (%process-id process))) 1
+                          (%c-data sig))))
+      (%native-finish process code (%c-int32-ref sig 0))))
+  (values (%process-exit-code process) (%process-signal process)))
+
+(defun %process-status (process)
+  "The exit code of PROCESS, or NIL while it runs."
+  (or (%process-exit-code process)
+      (let* ((sig (%c-int32-array '(0)))
+             (code (%c-call "clysm_wait" "i(lip)" (%native-process-pid (%native-proc (%process-id process))) 0
+                            (%c-data sig))))
+        (and (>= code 0) (progn (%native-finish process code (%c-int32-ref sig 0)) code)))))
+
+(defun %process-pid (process) (%process-manager-call "pid" (%process-id process)))
+
+(defun %process-kill (process &optional urgent)
+  (%process-manager-call "kill" (%process-id process) (if urgent "SIGKILL" "SIGTERM"))
+  t)
+
+(defun %launch-program (command &key input output error-output directory environment
+                                     (element-type 'character) (if-output-exists :supersede)
+                                     (if-error-output-exists :supersede))
+  "Start COMMAND (a string for the shell, or a list of the program and its
+arguments) without waiting.  INPUT, OUTPUT and ERROR-OUTPUT are :STREAM (a
+Lisp stream), :INTERACTIVE, NIL or a file; ERROR-OUTPUT may be :OUTPUT.
+Returns the process and its input, output and error output streams (or NIL)."
+  (let* ((id (%native-spawn command input output error-output directory environment
+                            :if-output-exists if-output-exists :if-error-output-exists if-error-output-exists))
+         (process (%make-process id command))
+         (binary (not (subtypep element-type 'character)))
+         (input-class (if binary '%process-binary-input '%process-input)))
+    (values process
+            (and (eq input :stream) (make-instance '%process-output :process process))
+            (and (eq output :stream) (make-instance input-class :process process :fd 1))
+            (and (eq error-output :stream) (make-instance input-class :process process :fd 2)))))
+
+(defun %run-program-sync (command &key input directory environment (output :pipe) (error-output :pipe))
+  "Run COMMAND (a string for the shell, or a list of the program and its
+arguments) and wait until it exits.  INPUT is a string given to its standard
+input, :INTERACTIVE (this process's) or NIL (none).  OUTPUT and
+ERROR-OUTPUT are :PIPE (returned as strings), :INTERACTIVE or NIL.
+Returns the output, the error output and the exit code (128 plus the signal
+number if a signal ended it)."
+  (multiple-value-bind (process in out err)
+      (%launch-program command :input (cond ((stringp input) :stream) ((eq input :interactive) :interactive))
+                               :output (if (eq output :pipe) :stream (if (eq output :interactive) :interactive nil))
+                               :error-output (if (eq error-output :pipe) :stream
+                                                 (if (eq error-output :interactive) :interactive nil))
+                               :directory directory :environment environment)
+    (when in
+      (write-string input in)
+      (close in))
+    ;; (the error output read as it comes, after the output: a child that
+    ;; fills the pipe of its error output first waits for it)
+    (flet ((slurp (s)
+             (and s (with-output-to-string (o)
+                      (loop for c = (read-char s nil nil) while c do (write-char c o))))))
+      (let* ((stdout (slurp out)) (stderr (slurp err)))
+        (values (or stdout (and (eq output :pipe) "")) (or stderr (and (eq error-output :pipe) ""))
+                (%process-wait process))))))
+
+
+;;; ------------------------------------------------------------
+;;; Tracked instances (runtime/js.lisp has the version of JavaScript, with
+;;; weak references): here the instances are held by a table of the class,
+;;; so tracking keeps them alive (it is meant for development)
+;;; ------------------------------------------------------------
+
+(defun track-instances (&optional (on t))
+  "While ON, the instances made by ALLOCATE-INSTANCE are tracked: when a class
+is redefined with different slots, its living instances get the new slots
+and UPDATE-INSTANCE-FOR-REDEFINED-CLASS is called for them."
+  (if on
+      (let ((table (make-hash-table :test 'eq)))
+        (setq *track-instance-hook* (lambda (class instance) (push instance (gethash class table)))
+              *live-instances-updater* #'%update-obsolete-instances
+              *live-instances-hook* (lambda (class) (reverse (gethash class table)))))
+      (setq *track-instance-hook* nil))
+  on)
+
+)

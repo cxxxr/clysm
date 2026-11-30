@@ -30,7 +30,8 @@
 
 (defun %fresh-seed (x)
   "A seed of 28 bits, not 0, from X, the time and the host's random numbers."
-  (let ((host (or (ignore-errors (floor (* (js:call (js:global "Math") "random") 268435456))) 0)))
+  (let ((host #+clysm-native (%native-random-seed)
+              #-clysm-native (or (ignore-errors (floor (* (js:call (js:global "Math") "random") 268435456))) 0)))
     (max 1 (logand (logxor x (get-internal-real-time) host) 268435455))))
 
 (defun %random-bits (state)
@@ -124,7 +125,8 @@
 (defun software-version () "")
 (defun short-site-name () "")
 (defun long-site-name () "")
-(defvar *features* '(:clysm :common-lisp :ansi-cl :wasm :ieee-floating-point :package-local-nicknames))
+(defvar *features* '(:clysm #+clysm-native :clysm-native :common-lisp :ansi-cl :wasm :ieee-floating-point
+                     :package-local-nicknames))
 (defvar *modules* nil)
 (defun provide (name) (pushnew (string name) *modules* :test #'string=) t)
 (defvar *module-provider-functions* nil

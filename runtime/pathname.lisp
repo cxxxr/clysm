@@ -27,6 +27,7 @@
 ;; universal time of 1970-01-01 (FILE-WRITE-DATE here, GET-UNIVERSAL-TIME in misc.lisp)
 (defconstant +unix-epoch-offset+ 2208988800)
 
+#-clysm-native
 (defun %host-fs ()
   (ignore-errors
    (let ((fs (js:global "__clysm_fs")))
@@ -402,10 +403,12 @@ backslashes are slashes) and the rest of S; otherwise NIL and S."
 
 (defun %native-name (x) (namestring (%physical x)))
 
+#-clysm-native
 (defun %file-exists-p (native)
   (let ((fs (%host-fs)))
     (if fs (js:call fs "existsSync" native) (not (null (%host-read-octets native))))))
 
+#-clysm-native
 (defun %host-rename-file (old new)
   (let ((fs (%host-fs)))
     (when fs (js:call fs "renameSync" old new))))
@@ -419,9 +422,11 @@ FILE-ERROR for wild pathnames."
                          :format-arguments (list (namestring p))))
     p))
 
+#-clysm-native
 (defun %host-directory-p (fs native)
   (ignore-errors (js:call (js:call fs "statSync" native) "isDirectory")))
 
+#-clysm-native
 (defun %truename-or-nil (x)
   (let* ((p (%fs-pathname x)) (fs (%host-fs)) (name (%native-name p)))
     (if fs
@@ -446,6 +451,7 @@ FILE-ERROR for wild pathnames."
       (error 'file-error :pathname x :format-control "the file ~A does not exist"
                          :format-arguments (list (namestring x)))))
 
+#-clysm-native
 (defun delete-file (x)
   (let* ((p (%fs-pathname x)) (fs (%host-fs)) (name (%native-name p)))
     (unless (and fs (js:call fs "existsSync" name))
@@ -461,6 +467,7 @@ FILE-ERROR for wild pathnames."
     (when (%streamp x) (setf (stream-open x) nil (stream-fast x) nil (stream-fast-out x) nil))
     t))
 
+#-clysm-native
 (defun rename-file (from to)
   (let* ((fs (%host-fs))
          (from-path (%fs-pathname from))
@@ -478,6 +485,7 @@ FILE-ERROR for wild pathnames."
                              :format-arguments (list old c)))))
     (values new-path old-true (truename new-path))))
 
+#-clysm-native
 (defun ensure-directories-exist (p &key verbose)
   (declare (ignore verbose))
   (let* ((path (pathname p)))
@@ -492,6 +500,7 @@ FILE-ERROR for wild pathnames."
         (js:call fs "mkdirSync" dir (js:object "recursive" t)))
       (values p (not existed)))))
 
+#-clysm-native
 (defun file-write-date (p)
   (let* ((path (%fs-pathname p)) (fs (%host-fs)) (name (%native-name path))
          ;; (the host's one call for it: milliseconds, NIL, or a string
@@ -520,6 +529,7 @@ FILE-ERROR for wild pathnames."
       (error 'file-error :pathname p :format-control "invalid directory ~S"
                          :format-arguments (list dir)))))
 
+#-clysm-native
 (defun %dir-entries (fs dir)
   "The entries of the host directory DIR (a string ending in / or empty), as
 a list of (name . directory-p)."

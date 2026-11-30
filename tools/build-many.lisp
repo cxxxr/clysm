@@ -1,5 +1,5 @@
 ;;;; tools/build-many.lisp — compile many programs with the SBCL-hosted compiler
-;;;; usage: sbcl --script tools/build-many.lisp [--shake] [--thrown-exits] [-j N] [--timeout SECONDS]
+;;;; usage: sbcl --script tools/build-many.lisp [--shake] [--thrown-exits] [--native] [-j N] [--timeout SECONDS]
 ;;;;          [--definition-seconds SECONDS] JOBS
 ;;;; JOBS is a file of lines "OUT.wasm LOG FILE...": each program is compiled
 ;;;; as `tools/build.lisp [--shake] [--thrown-exits] OUT.wasm FILE...` would,
@@ -67,6 +67,8 @@ and exits."
 (let ((args (cdr sb-ext:*posix-argv*)) (shake nil) (nprocs nil) (timeout 600))
   (loop (cond ((equal (first args) "--shake") (pop args) (setf shake t))
               ((equal (first args) "--thrown-exits") (pop args) (setf *thrown-exits* t))
+              ;; for the native back end (native/): the target has :CLYSM-NATIVE
+              ((equal (first args) "--native") (pop args) (pushnew :clysm-native *target-features*))
               ((equal (first args) "-j") (pop args) (setf nprocs (parse-integer (pop args))))
               ((equal (first args) "--timeout") (pop args) (setf timeout (parse-integer (pop args))))
               ((equal (first args) "--definition-seconds") (pop args)

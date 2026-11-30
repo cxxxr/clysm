@@ -15,8 +15,17 @@ runs:
         VERSION: ${{ inputs.version }}
       run: |
         cd "$RUNNER_TEMP"
-        curl -sfL -o sbcl.tar.bz2 "https://downloads.sourceforge.net/project/sbcl/sbcl/$VERSION/sbcl-$VERSION-x86-64-linux-binary.tar.bz2"
-        tar xjf sbcl.tar.bz2
-        cd "sbcl-$VERSION-x86-64-linux"
-        sudo sh install.sh > /dev/null
+        # (macOS on arm64: the binary release of the same version where
+        # there is one, Homebrew's SBCL otherwise)
+        case "$(uname -s)-$(uname -m)" in
+          Darwin-arm64) platform=arm64-darwin ;;
+          *) platform=x86-64-linux ;;
+        esac
+        if curl -sfL -o sbcl.tar.bz2 "https://downloads.sourceforge.net/project/sbcl/sbcl/$VERSION/sbcl-$VERSION-$platform-binary.tar.bz2" \
+           && tar xjf sbcl.tar.bz2; then
+          cd "sbcl-$VERSION-$platform"
+          sudo sh install.sh > /dev/null
+        else
+          brew install sbcl
+        fi
         sbcl --version

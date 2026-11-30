@@ -47,6 +47,7 @@ strings) as a JavaScript object, or NIL."
     ((:inherit :interactive) "inherit")
     ((nil :ignore) "ignore")))
 
+#-clysm-native
 (defun %run-program-sync (command &key input directory environment (output :pipe) (error-output :pipe))
   "Run COMMAND (a string for the shell, or a list of the program and its
 arguments) and wait until it exits.  INPUT is a string given to its standard
@@ -93,6 +94,7 @@ number if a signal ended it)."
 
 ;;; The process manager
 
+#-clysm-native
 (defun %process-manager-call (op &rest args)
   (let ((sync (%js-get (%js-global) (%js-string "__clysm_proc_sync"))))
     (if (eql (%js-typeof sync) 5)
@@ -135,6 +137,7 @@ number if a signal ended it)."
    (column :initform 0))
   (:documentation "The standard input of a process."))
 
+#-clysm-native
 (defun %process-fill (s)
   "Read the next chunk of the process output into the buffer of S; false at its end."
   (with-slots (process fd buffer index eof) s
@@ -234,6 +237,7 @@ file descriptor of the file X (a pathname or a string) opened for DIRECTION."
                     (ecase direction (:input "r") (:output "w") (:append "a")))))
         (t (error "~S is not a stream specifier for a process here" x))))
 
+#-clysm-native
 (defun %launch-program (command &key input output error-output directory environment
                                      (element-type 'character) (if-output-exists :supersede)
                                      (if-error-output-exists :supersede))
@@ -279,6 +283,7 @@ without blocking the other threads."
       (let ((stdout (slurp out)) (stderr (slurp err)))
         (values stdout stderr (%process-wait process))))))
 
+#-clysm-native
 (defun %process-wait (process)
   "Wait until PROCESS exits; return its exit code (128 plus the number of the
 signal that ended it) and the signal number or NIL."
@@ -289,14 +294,17 @@ signal that ended it) and the signal number or NIL."
               (%process-signal process) (and signal (%signal-number signal))))))
   (values (%process-exit-code process) (%process-signal process)))
 
+#-clysm-native
 (defun %process-status (process)
   "The exit code of PROCESS, or NIL while it runs."
   (or (%process-exit-code process)
       (let ((r (%process-manager-call "status" (%process-id process))))
         (and r (values (%process-wait process))))))
 
+#-clysm-native
 (defun %process-pid (process) (%process-manager-call "pid" (%process-id process)))
 
+#-clysm-native
 (defun %process-kill (process &optional urgent)
   (%process-manager-call "kill" (%process-id process) (if urgent "SIGKILL" "SIGTERM"))
   t)

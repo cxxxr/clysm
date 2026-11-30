@@ -17,12 +17,19 @@
 # bin/clysm compile) every compiled module passes through Binaryen's wasm-opt
 # (tools/wasm-opt.mjs) before it runs; not with NATIVE or INTERP, which
 # compile nothing here.
+# With NATIVE_C=1 they are compiled for the native back end (native/): the
+# module (with :CLYSM-NATIVE in the features) is translated to C and compiled
+# to a program (native/build.sh, at NATIVE_C_OPT, -O0 by default), which runs
+# without Node.js; only so, or with SHAKE.
 # The files run TEST_JOBS at a time (the number of processors by default).
 # Compiled by the SBCL-hosted compiler, they are compiled by one process
 # (tools/build-many.lisp), which compiles the runtime once.
 cd "$(dirname "$0")/.." || exit 1
 if [ -n "$THROWN" ] && [ -n "$NATIVE$INTERP$STATIC$SELFHOST" ]; then
   echo "THROWN=1 compiles with tools/build.lisp only, not with NATIVE, INTERP, STATIC or SELFHOST" >&2; exit 2
+fi
+if [ -n "$NATIVE_C" ] && [ -n "$NATIVE$INTERP$STATIC$SELFHOST$THROWN$WASM_OPT" ]; then
+  echo "NATIVE_C=1 compiles with tools/build.lisp only (with SHAKE or not)" >&2; exit 2
 fi
 if [ -n "$WASM_OPT" ] && [ -n "$NATIVE$INTERP" ]; then
   echo "WASM_OPT=1 is of the modules compiled here, not of NATIVE or INTERP" >&2; exit 2
@@ -31,15 +38,24 @@ NURSERY="--max-semi-space-size=${CLYSM_NURSERY_MB:-256}"   # as bin/clysm starts
 JOBS=${TEST_JOBS:-$(nproc 2>/dev/null || echo 4)}
 mkdir -p build/tests
 files=(${@:-tests/cases/*.lisp})
+# (natively, the cases of JavaScript, listed in tests/native-skip.txt, are left out)
+if [ -n "$NATIVE_C" ] && [ $# -eq 0 ]; then
+  kept=()
+  for f in "${files[@]}"; do
+    grep -qx "$(basename "$f" .lisp)" tests/native-skip.txt || kept+=("$f")
+  done
+  files=("${kept[@]}")
+fi
 # (the images are made, when they are stale, before the files run at once)
 if [ -n "$NATIVE" ]; then image=$(bin/clysm image-native) || exit 1
 elif [ -n "$INTERP" ]; then image=$(bin/clysm image-interp) || exit 1
 elif [ -n "$STATIC" ]; then bin/clysm eval --no-userinit nil > /dev/null || exit 1   # (and its heap image)
 fi
+[ -n "$NATIVE_C" ] && { native/build.sh "${NATIVE_C_OPT:--O0}" -r || exit 1; }
 batch=""; [ -z "$NATIVE$INTERP$STATIC$SELFHOST" ] && batch=1
 for f in "${files[@]}"; do
   name=$(basename "$f" .lisp)
-  rm -f "build/tests/$name.out" "build/tests/$name.res" "build/tests/$name.wasm"
+  rm -f "build/tests/$name.out" "build/tests/$name.res" "build/tests/$name.wasm" "build/tests/$name.native"
 done
 if [ -n "$batch" ]; then
   : > build/tests/jobs.txt
@@ -51,7 +67,7 @@ if [ -n "$batch" ]; then
   # tests/cases/deep-forms.lisp has a definition that SBCL does not finish
   # with: it waits for --definition-seconds, which is the time of the whole
   # run when it is the 20 seconds of a build)
-  sbcl --script tools/build-many.lisp ${SHAKE:+--shake} ${THROWN:+--thrown-exits} -j "$JOBS" --timeout 600 \
+  sbcl --script tools/build-many.lisp ${SHAKE:+--shake} ${THROWN:+--thrown-exits} ${NATIVE_C:+--native} -j "$JOBS" --timeout 600 \
     --definition-seconds "${TEST_DEFINITION_SECONDS:-3}" \
     build/tests/jobs.txt > build/tests/jobs.log 2>&1
 fi
@@ -77,7 +93,13 @@ run_case() {
       CLYSM_WASM_OPT="$WASM_OPT" timeout 600 node tools/wasm-opt.mjs "build/tests/$name.wasm" > "build/tests/$name.opt" 2>&1 ||
         { echo "FAIL $name (wasm-opt)" > "build/tests/$name.res"; return; }
     fi
-    timeout 20 node host/run.mjs "build/tests/$name.wasm" > "build/tests/$name.out" 2> "build/tests/$name.err"
+    if [ -n "$NATIVE_C" ]; then
+      timeout 900 native/build.sh "${NATIVE_C_OPT:--O0}" -j 2 "build/tests/$name.wasm" "build/tests/$name.native" \
+        > "build/tests/$name.cbuild" 2>&1 || { echo "FAIL $name (native build)" > "build/tests/$name.res"; return; }
+      timeout 20 "build/tests/$name.native" > "build/tests/$name.out" 2> "build/tests/$name.err"
+    else
+      timeout 20 node host/run.mjs "build/tests/$name.wasm" > "build/tests/$name.out" 2> "build/tests/$name.err"
+    fi
   fi
   if cmp -s "build/tests/$name.exp" "build/tests/$name.out"; then
     echo PASS > "build/tests/$name.res"

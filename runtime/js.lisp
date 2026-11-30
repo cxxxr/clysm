@@ -320,6 +320,9 @@ stack, the binding stack and depth outside it, and its own depth while it waits.
 (defmacro %defvar-host (name form &optional (doc nil docp))
   "DEFVAR of a variable whose value, made by FORM, is an object of the host
 (a heap image does not save it; an image started from one evaluates FORM again)."
+  #+clysm-native (declare (ignore form))
+  #+clysm-native `(defvar ,name nil ,@(when docp (list doc)))
+  #-clysm-native
   `(progn (defvar ,name ,form ,@(when docp (list doc)))
           (%note-host-variable ',name (lambda () ,form))))
 
@@ -518,10 +521,12 @@ Signals an error if one is rejected."
 
 ;;; Files through the host's file system (node:fs), at once (runtime/stream.lisp)
 
+#-clysm-native
 (defun %fs-write-octets (fs name octets n)
   (handler-case (progn (js:call fs "writeFileSync" name (js:from-octets octets :end n)) t)
     (error () nil)))
 
+#-clysm-native
 (defun %fs-read-octets (fs name)
   (declare (ignore fs))
   ;; read by the host into the memory, then copied into a Lisp vector
@@ -821,6 +826,7 @@ functions are given their arguments unconverted (see JS:EXPORT)."
       (setq *instance-tracker*
             (js:funcall (%js-helper "newInstanceTracker")))))
 
+#-clysm-native
 (defun track-instances (&optional (on t))
   "While ON, the instances made by ALLOCATE-INSTANCE are tracked: when a class
 is redefined with different slots, its living instances get the new slots
@@ -896,6 +902,7 @@ namestrings a backslash is a slash, \"C:\" is the device \"C\", and
   (let ((p (ignore-errors (js:global "process"))))
     (and (js:js-value-p p) p)))
 
+#-clysm-native
 (defun %init-host-features ()
   "Add the host operating system to *FEATURES* (CLHS 24.1.2.1.1)."
   (let* ((process (%node-process))
@@ -910,6 +917,7 @@ namestrings a backslash is a slash, \"C:\" is the device \"C\", and
                        (t '(:unix))))
         (pushnew f *features*)))))
 
+#-clysm-native
 (defun %getenv (name)
   "The value of the host environment variable NAME, or NIL."
   (let ((process (%node-process)))
@@ -917,6 +925,7 @@ namestrings a backslash is a slash, \"C:\" is the device \"C\", and
          (let ((v (ignore-errors (js:get (js:get process "env") name))))
            (and (stringp v) v)))))
 
+#-clysm-native
 (defun %setenv (name value)
   "Set the host environment variable NAME to VALUE (a string), or unset it
 when VALUE is NIL."
@@ -931,6 +940,7 @@ when VALUE is NIL."
   "The working directory set by %CHDIR where the host cannot change its own
 (a worker thread of Node.js), or NIL.")
 
+#-clysm-native
 (defun %getcwd ()
   "The host's working directory, as a string ending in a slash."
   (let* ((process (%node-process))
@@ -942,6 +952,7 @@ when VALUE is NIL."
             (concatenate 'string cwd "/"))
         (namestring *default-pathname-defaults*))))
 
+#-clysm-native
 (defun %chdir (directory)
   (let ((process (%node-process))
         (name (namestring directory)))
@@ -951,6 +962,7 @@ when VALUE is NIL."
         (error () (setq *%cwd* name))))
     t))
 
+#-clysm-native
 (defun %delete-directory (directory)
   "Delete the empty directory DIRECTORY."
   (let ((fs (%host-fs)))

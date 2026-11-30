@@ -1,0 +1,51 @@
+# The native back end (docs/NATIVE.md): the cases of tests/cases built as
+# executables (make test-native) on Linux x86-64 and macOS arm64, compared
+# with SBCL's outputs.
+name: Native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/sbcl
+      # (timeout and nproc, which tools/run-tests.sh uses)
+      - name: GNU coreutils
+        if: runner.os == 'macOS'
+        run: |
+          brew install coreutils
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: Hello
+        run: |
+          sbcl --script tools/build.lisp --native --shake build/hello.wasm tests/hello.lisp
+          native/build.sh build/hello.wasm build/hello
+          build/hello
+      - name: Run
+        run: make test-native
+      - name: Show the differences
+        if: failure()
+        run: |
+          for f in build/tests/*.out; do
+            [ -f "$f" ] || continue
+            n=${f%.out}
+            cmp -s "$n.exp" "$f" || { echo "== $(basename "$n")"; diff "$n.exp" "$f" | head -20; tail -5 "$n.err" 2>/dev/null; }
+          done
