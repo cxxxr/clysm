@@ -121,3 +121,12 @@ int32_t clysm_open_for(const char *path, int32_t how) {
 }
 
 void clysm_ignore_sigpipe(void) { signal(SIGPIPE, SIG_IGN); }
+
+/* waits until one of the N file descriptors FDS can be read, at most
+ * TIMEOUT milliseconds (-1: no limit) */
+void clysm_poll_read(const int32_t *fds, int32_t n, int32_t timeout) {
+  struct pollfd p[64];
+  if (n > 64) n = 64;
+  for (int i = 0; i < n; i++) { p[i].fd = fds[i]; p[i].events = POLLIN; p[i].revents = 0; }
+  while (poll(p, n, timeout) < 0 && errno == EINTR) {}
+}

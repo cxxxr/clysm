@@ -166,6 +166,32 @@ written for SBCL) work unchanged.
 
 Structures by value (cffi-libffi) are not there.
 
+## Threads
+
+The green threads of `runtime/thread.lisp` run on WebAssembly with
+JavaScript Promise Integration: a thread is a computation that JavaScript
+suspends where it waits.  Natively a thread runs on a C stack of its own
+(`native/rt/coro.c`: reserved, 256 MB by default, `CLYSM_THREAD_STACK_MB`,
+with a guard page), and the scheduler is Lisp (`runtime/native.lisp`):
+
+- a switch is a few instructions of assembly (x86-64, arm64) that save the
+  callee-saved registers; it also saves the chain of handlers of non-local
+  exits (`rt_handler`) and the base of the stack the collector scans, which
+  scans the stacks of the threads that do not run too;
+- a thread's dynamic bindings are taken out of the symbols while it does
+  not run (`%swap-bindings`, as JavaScript's computations do);
+- one thread runs until it waits (a lock, a condition variable, another
+  thread, `sleep`, `thread-yield`, input of a socket, a pipe or the
+  terminal) or, in code with interrupt checks, its time slice is over; when
+  no thread can run, the scheduler waits with `poll` for the first input or
+  the end of the first `sleep`.
+
+Threads are not those of the operating system: one runs at a time, as on
+WebAssembly.  When the program's main function returns, the program ends,
+as SBCL's does.  `tests/native/threads.lisp` has the tests of
+`tests/threads/run.lisp` but those of preemption (code compiled in the image
+with `*interrupt-checks*`).
+
 ## Tests
 
 `NATIVE_C=1 tools/run-tests.sh` (`make test-native`) builds every case of
