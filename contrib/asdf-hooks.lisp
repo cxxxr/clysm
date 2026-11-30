@@ -12,6 +12,16 @@
                     "static-vectors" "bordeaux-threads"))
     (pushnew (merge-pathnames (concatenate 'string system "/") contrib) *central-registry* :test #'equal)))
 
+;;; The image that builds a native program (`clysm build --target native`)
+;;; compiles the systems with :CLYSM-NATIVE and the native platform's
+;;; features: their fasls are kept apart from those of the WebAssembly
+;;; programs (a fasl of the other would be taken as up to date).
+(when (member :clysm-native *features*)
+  (initialize-output-translations
+   `(:output-translations
+     (t ,(uiop:xdg-cache-home "common-lisp" (concatenate 'string (implementation-identifier) "-native") :**/ :*.*.*))
+     :ignore-inherited-configuration)))
+
 ;;; When the Quicklisp client system is loaded (by Quicklisp's setup.lisp),
 ;;; add Clysm's implementation of Quicklisp's host interface, before the
 ;;; client is used.
@@ -20,6 +30,23 @@
   (when (string= (component-name s) "quicklisp")
     (require "QL-CLYSM")
     (funcall (find-symbol "INSTALL" "QL-CLYSM-SUPPORT"))))
+
+;;; CFFI's cffi.asd stops a Lisp that is not in its list of implementations
+;;; when it is read, before contrib/fixups.lisp can give the system a
+;;; backend.  In a native program, which has one (contrib/cffi/cffi-clysm.lisp),
+;;; the file is read with a feature of that list: it is its only conditional
+;;; that is read (the :IF-FEATURE of its components is tested later, with
+;;; the features of Clysm).
+(defmethod perform :around ((o define-op) (s system))
+  (if (and (member :clysm-native *features*)
+           (equal (pathname-name (or (system-source-file s) "")) "cffi"))
+      ;; (not bound: systems that the file loads, as trivial-features, push
+      ;; their features while it is read)
+      (progn
+        (push :clasp *features*)
+        (unwind-protect (call-next-method)
+          (setf *features* (remove :clasp *features* :count 1))))
+      (call-next-method)))
 
 ;;; Fixups of system definitions of libraries that select implementation-
 ;;; specific code which Clysm has no counterpart for (contrib/fixups.lisp).
@@ -39,7 +66,8 @@
   (dolist (e *clysm-system-fixups*)
     (let ((s (registered-system (car e))))
       ;; (an immutable system is loaded already: it has no definition to fix)
-      (when (and s (not (member s *clysm-fixed-systems*))
+      ;; (nor a system whose definition is being loaded: UNDEFINED-SYSTEM)
+      (when (and s (not (typep s 'undefined-system)) (not (member s *clysm-fixed-systems*))
                  (not (and *immutable-systems* (gethash (car e) *immutable-systems*))))
         (push s *clysm-fixed-systems*)
         (funcall (cdr e) s)))))

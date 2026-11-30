@@ -354,8 +354,9 @@ one of them), which knows its systems as loaded."
         (setq *static-build* nil *static-file-hook* nil)))))
 
 (defun static-build-main (args)
-  "The command `clysm build`: [--system NAME]... [--eval FORM]... [-o OUT.wasm] FILE..."
-  (let ((systems nil) (files nil) (forms nil) (asds nil) (loads nil) (asdf nil) (shake nil) (main nil) (output "a.wasm"))
+  "The command `clysm build`: [--system NAME]... [--eval FORM]... [--target native] [-o OUT.wasm] FILE..."
+  (let ((systems nil) (files nil) (forms nil) (asds nil) (loads nil) (asdf nil) (shake nil) (main nil) (output "a.wasm")
+        (target "wasm"))
     (loop while args
           do (let ((a (pop args)))
                (cond ((string= a "--system") (push (pop args) systems))
@@ -364,6 +365,9 @@ one of them), which knows its systems as loaded."
                      ((string= a "--asdf") (setq asdf t))
                      ((string= a "--shake") (setq shake t))
                      ((string= a "--main") (setq main (pop args)))
+                     ;; --target native: a module for the native back end
+                     ;; (docs/NATIVE.md), which bin/clysm then translates
+                     ((string= a "--target") (setq target (pop args)))
                      ;; (bin/clysm saves the heap image once the module is built)
                      ((string= a "--image") nil)
                      ((string= a "--eval") (push (pop args) forms))
@@ -383,6 +387,17 @@ one of them), which knows its systems as loaded."
         (push (format nil "(if (sys::%getenv \"CLYSM_APP_IMAGE\") (sys::save-image (sys::%getenv \"CLYSM_APP_IMAGE\") (function ~A)) (~A))"
                       main main)
               forms))
+      (unless (member target '("wasm" "native") :test #'string=)
+        (error "the target ~A is not wasm or native" target))
+      ;; (natively: :CLYSM-NATIVE in the features of the program, of the
+      ;; runtime compiled into it, and of the image while the systems are
+      ;; loaded into it, so that they choose the same code)
+      ;; (set, not bound: the image ends after the build, and what the
+      ;; systems' files push onto *FEATURES* as they are loaded is to stay
+      ;; there for the files after them)
+      (when (string= target "native")
+        (pushnew :clysm-native *features*)
+        (pushnew :clysm-native *target-features*))
       (static-build :systems (nreverse systems) :files (nreverse files) :forms (nreverse forms)
                     :asds (nreverse asds) :loads (nreverse loads) :asdf asdf :shake shake :output output))
     (clysm-sys::%exit 0)))

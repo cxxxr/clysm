@@ -23,10 +23,16 @@ for name in order:
             guarded, previous = previous.strip() == '#-clysm-native', line
             if guarded:
                 continue
-            m = re.match(r'\((defun|defmacro|defgeneric) +(\(setf [^)\s]+\)|[^\s()]+)', line)
+            # (the name after a feature expression: (defun #-f NAME #+f OTHER ...);
+            # a name not in a native program is not counted, as above)
+            m = re.match(r'\((defun|defmacro|defgeneric) +(#[-+]\S+ +)?(\(setf [^)\s]+\)|[^\s()]+)', line)
+            if m and m.group(2) and m.group(2).strip() == '#-clysm-native':
+                continue
+            if m:
+                m = (m.group(1), m.group(3))
             # a name with a comma is a template inside a macro
-            if m and ',' not in m.group(2):
-                defs[(m.group(1), m.group(2).lower())].append(f'runtime/{name}.lisp:{i}')
+            if m and ',' not in m[1]:
+                defs[(m[0], m[1].lower())].append(f'runtime/{name}.lisp:{i}')
 twice = {k: v for k, v in defs.items() if len(v) > 1 and k not in ALLOWED}
 for (kind, name), places in sorted(twice.items()):
     print(f'{kind} {name} is defined more than once: {" ".join(places)}')

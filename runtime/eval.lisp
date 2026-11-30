@@ -2377,7 +2377,10 @@ ASDF's loading of the file's own fasl would have them."
         (dotimes (j n) (setf (char str j) (%arg-char i j)))
         (push str r)))))
 
-(defvar *posix-argv* nil)
+(defvar *posix-argv* #-clysm-native nil
+  ;; (a native program has its arguments from its start; MAIN sets them in
+  ;; the image)
+  #+clysm-native (%command-line-arguments))
 
 (defun main ()
   "Entry point of the interactive image: run a script given as argument, or the REPL."

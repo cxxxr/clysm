@@ -448,7 +448,7 @@ function is the host's (all its arguments are C arguments)."
 ;;; ------------------------------------------------------------
 
 (defun c-import-p (f)
-  (member (car (wfunc-import f)) '("c" "cptr" "cop") :test #'string=))
+  (member (car (wfunc-import f)) '("c" "cptr" "cop" "cb") :test #'string=))
 
 (defun c-letter-ctype (c)
   (ecase c
@@ -483,8 +483,31 @@ function is the host's (all its arguments are C arguments)."
     ("object" . "(R)l0")                    ; the object at an address
     ("native" . "1")))                      ; 1 here, 0 on Node.js (host/run.mjs)
 
+(defun emit-c-callback (f)
+  "The definition of the import F of the module \"cb\" (\"NAME:sig\", made by
+SYS::%C-CALLBACK): a C function of the signature that calls Lisp
+(rt_lisp_callback, with its own address and that of 8 octets for its result
+followed by its arguments, 8 octets each), and the import, which returns the
+address of that function."
+  (let* ((field (cdr (wfunc-import f)))
+         (sig (subseq field (1+ (position #\: field :from-end t))))
+         (k (wfunc-index f)))
+    (multiple-value-bind (r params) (c-sig sig)
+      (emit "static ~A cbfn~D(~{~A~^, ~}) {" (c-letter-ctype r) k
+            (or (loop for c in params for i from 0 collect (format nil "~A a~D" (c-letter-ctype c) i)) '("void")))
+      (emit "  u64 b[~D] = {0};" (1+ (length params)))
+      (loop for c in params for i from 0
+            do (emit "  *(~A *)&b[~D] = a~D;" (c-letter-ctype c) (1+ i) i))
+      (emit "  rt_lisp_callback((u64)(uintptr_t)cbfn~D, (u64)(uintptr_t)b);" k)
+      (unless (char= r #\v)
+        (emit "  return *(~A *)&b[0];" (c-letter-ctype r)))
+      (emit "}")
+      (emit "static inline u64 ~A(void) { return (u64)(uintptr_t)cbfn~D; }" (import-c-name f) k))))
+
 (defun emit-c-import (f)
   "The definition (in module.h) of the function of a C import F."
+  (when (string= (car (wfunc-import f)) "cb")
+    (return-from emit-c-import (emit-c-callback f)))
   (let* ((module (car (wfunc-import f))) (field (cdr (wfunc-import f)))
          (colon (position #\: field))
          (what (if (string= module "cptr") nil (subseq field 0 colon)))
@@ -1052,6 +1075,10 @@ where no block is open (outside braces and strings)."
                   collect (let ((f (mfunc i))) (format nil "~A.~A" (car (wfunc-import f)) (cdr (wfunc-import f)))))
             '("")))
   (emit "const char *rt_import_name(u32 k) { return k < ~D ? import_names[k] : \"?\"; }" (wmod-nimported-funcs *m*))
+  ;; (the Lisp of the callbacks of C, native_callback: runtime/native.lisp)
+  (let ((e (export-index "native_callback" 0)))
+    (emit "void rt_lisp_callback(u64 f, u64 frame) { ~:[rt_missing_import(\"native_callback\");~;~:*(void)~A(f, frame);~] }"
+          (and e (func-c-name e))))
   (let ((e (export-index "native_host_error" 0)))
     (emit "void rt_host_error(u32 k) { ~@[~A(k); ~]rt_missing_import(rt_import_name(k)); }"
           (and e (func-c-name e))))

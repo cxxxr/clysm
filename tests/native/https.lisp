@@ -1,0 +1,20 @@
+;;; HTTPS in a native program (tests/native/run.sh): cl+ssl over a socket
+;;; of the runtime, the certificate verified (it needs the network)
+;;; build: --system cl+ssl --eval (https-test::main)
+;;; network
+(defpackage :https-test (:use :cl))
+(in-package :https-test)
+(defun main ()
+  (let* ((host "example.com")
+         (fd (sys::%tcp-connect host 443))
+         (s (cl+ssl:make-ssl-client-stream fd :hostname host :verify :required :close-callback (lambda () (sys::%tcp-close fd)))))
+    (write-sequence (map '(vector (unsigned-byte 8)) #'char-code
+                         (format nil "GET / HTTP/1.1~C~CHost: ~A~C~CConnection: close~C~C~C~C" #\Return #\Linefeed host #\Return #\Linefeed #\Return #\Linefeed #\Return #\Linefeed))
+                    s)
+    (finish-output s)
+    (let ((line (with-output-to-string (o)
+                  (loop for b = (read-byte s nil nil)
+                        while (and b (/= b 13)) do (write-char (code-char b) o)))))
+      (print line))
+    (close s)
+    (terpri)))

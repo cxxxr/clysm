@@ -118,7 +118,7 @@
 (defun lisp-implementation-type () "Clysm")
 (defvar *clysm-version* nil "The version and commit of the compiler that built this program, or NIL.")
 (defun lisp-implementation-version () (or *clysm-version* "0.1.0"))
-(defun machine-type () "WebAssembly")
+(defun machine-type () #+clysm-native (string-upcase (%native-processor-name)) #-clysm-native "WebAssembly")
 (defun machine-version () "WasmGC")
 (defun machine-instance () "wasm")
 (defun software-type () "WebAssembly host")

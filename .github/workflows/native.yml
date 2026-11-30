@@ -30,7 +30,16 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: ./.github/actions/sbcl
+      # (CFFI and the libraries it needs, for tests/native)
+      - name: Quicklisp
+        run: |
+          curl -sfLO https://beta.quicklisp.org/quicklisp.lisp
+          sbcl --non-interactive --load quicklisp.lisp \
+            --eval '(quicklisp-quickstart:install)' --eval '(ql:quickload (list :cffi :cl+ssl))' > /dev/null
       # (timeout and nproc, and a bash with `wait -n`, which tools/run-tests.sh uses)
       - name: GNU coreutils and bash
         if: runner.os == 'macOS'
@@ -56,3 +65,60 @@ jobs:
             n=${f%.out}
             cmp -s "$n.exp" "$f" || { echo "== $(basename "$n")"; diff "$n.exp" "$f" | head -20; tail -5 "$n.err" 2>/dev/null; }
           done
+
+
+  # the programs of tests/native (CFFI, sockets, HTTPS, threads), built
+  # with `clysm build --target native`
+  programs:
+    name: programs ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/sbcl
+      - name: Quicklisp
+        run: |
+          curl -sfLO https://beta.quicklisp.org/quicklisp.lisp
+          sbcl --non-interactive --load quicklisp.lisp \
+            --eval '(quicklisp-quickstart:install)' --eval '(ql:quickload (list :cffi :cl+ssl))' > /dev/null
+      - name: GNU coreutils and bash
+        if: runner.os == 'macOS'
+        run: |
+          brew install coreutils bash
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      - name: Run
+        run: CLYSM_TEST_NETWORK=1 tests/native/run.sh
+
+  # the ANSI test suite in a native program: it loads the tests, which are
+  # evaluated (tests/ansi/run.sh with ANSI_NATIVE=1)
+  ansi:
+    name: ansi ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/sbcl
+      - name: GNU coreutils and bash
+        if: runner.os == 'macOS'
+        run: |
+          brew install coreutils bash
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      - name: Run
+        run: ANSI_NATIVE=1 tests/ansi/run.sh
+      - name: Check
+        run: ANSI_NATIVE=1 tests/ansi/check.sh
