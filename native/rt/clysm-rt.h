@@ -33,10 +33,26 @@ typedef int32_t i32x4 __attribute__((vector_size(16)));
  * on the stack: those registers would not take are in rt_xargs); clang
  * guarantees it only between identical signatures, and makes the others
  * sibling calls when it optimizes */
-#if defined(__clang__)
-#define RT_MUSTTAIL
-#else
+#if !defined(__clang__) && !defined(RT_NO_MUSTTAIL) && defined(__has_attribute)
+#if __has_attribute(musttail)
 #define RT_MUSTTAIL __attribute__((musttail))
+#endif
+#endif
+#ifndef RT_MUSTTAIL
+#define RT_MUSTTAIL   /* (GCC before 15, clang: a sibling call when optimized) */
+#endif
+
+/* the jumps of non-local exits: GCC's builtins (they save three words and
+ * no signal mask) where there are, _setjmp elsewhere (clang on arm64) */
+#if !defined(RT_PORTABLE_SETJMP) && (defined(__GNUC__) && !defined(__clang__) || defined(__x86_64__))
+typedef void *RtJmpBuf[5];
+#define RT_SETJMP(b) __builtin_setjmp(b)
+#define RT_LONGJMP(b) __builtin_longjmp(b, 1)
+#else
+#include <setjmp.h>
+typedef jmp_buf RtJmpBuf;
+#define RT_SETJMP(b) _setjmp(b)
+#define RT_LONGJMP(b) _longjmp(b, 1)
 #endif
 extern u64 rt_xargs[256];
 
@@ -75,7 +91,7 @@ extern R rt_gr[];
 extern const u32 rt_nref_globals;
 
 /* non-local exits */
-typedef struct RtHandler { void *jb[5]; struct RtHandler *prev; } RtHandler;
+typedef struct RtHandler { RtJmpBuf jb; struct RtHandler *prev; } RtHandler;
 extern RtHandler *rt_handler;
 extern R rt_exn;
 R rt_make_exn(u32 tag, u32 n);

@@ -64,7 +64,16 @@ arrays), so `ref.test` and `ref.cast` are a comparison with a range.
   the first 6 integer and 8 floating-point parameters are C arguments, the
   others pass through the global `rt_xargs` (no arguments on the stack).
   GCC refuses musttail in a function that calls setjmp; those functions make
-  an ordinary call and return.
+  an ordinary call and return.  A compiler without musttail (GCC before 15)
+  makes ordinary calls: the tests pass so too, in the stack of 1 GB.
+- Where GCC's `__builtin_setjmp` is not there (clang on arm64: macOS) the
+  jumps are `_setjmp` and `_longjmp` (`RT_SETJMP`, `native/rt/clysm-rt.h`).
+
+When a native module is built with `--shake`, src/preinit.lisp runs the
+runtime's toplevel forms on Node.js, where the C functions are not
+(host/run.mjs gives the module stubs that signal an error);
+`(sys::%c-op "native" "i()")` is 0 there, 1 in the native program, which
+`%getenv` asks to call the host it is on.
 
 ## Memory
 

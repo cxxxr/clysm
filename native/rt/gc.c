@@ -252,12 +252,12 @@ __attribute__((noinline)) static void mark_roots(void) {
     for (u64 k = 0; k < root_ranges[i].n; k++) mark_conservative(root_ranges[i].start[k]);
   drain();
   /* the registers, then this stack */
-  void *jb[5] __attribute__((aligned(16)));
+  RtJmpBuf jb __attribute__((aligned(16)));
   __builtin_unwind_init();
-  __builtin_setjmp(jb);
+  RT_SETJMP(jb);
   volatile R anchor = 0;
   scan_range((void *)&anchor, rt_stack_base);
-  scan_range(jb, jb + 5);
+  scan_range((void *)&jb, (void *)((char *)&jb + sizeof jb));
   if (rt_scan_other_stacks) rt_scan_other_stacks(scan_range);
   drain();
 }

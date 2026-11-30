@@ -198,9 +198,16 @@ of (name . directory-p)."
                      (t '(:unix))))
       (pushnew f *features*))))
 
+(defmacro %native-p ()
+  "True in a native program, false when its module runs on Node.js (as when
+it is built: src/preinit.lisp runs the runtime's toplevel forms there)."
+  `(eql 1 (%c-op "native" "i()")))
+
 (defun %getenv (name)
   "The value of the environment variable NAME, or NIL."
-  (%with-c-string (c name) (%from-c-string (%c-call "getenv" "p(p)" c))))
+  (if (%native-p)
+      (%with-c-string (c name) (%from-c-string (%c-call "getenv" "p(p)" c)))
+      (%js-getenv name)))
 
 (defun %setenv (name value)
   "Set the environment variable NAME to VALUE (a string), or unset it when

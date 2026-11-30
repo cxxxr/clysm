@@ -325,6 +325,15 @@ export async function runModule(path, args = [], { bytes = null, compiled = null
       bytes = fs.readFileSync(path);
       module = await WebAssembly.compile(bytes);
     }
+    // (a module for the native back end, docs/NATIVE.md, run here when it
+    // is built, src/preinit.lisp: its C functions are not here)
+    for (const imp of WebAssembly.Module.imports(module)) {
+      if (imp.module === 'c' || imp.module === 'cptr' || imp.module === 'cop') {
+        (imports[imp.module] ??= {})[imp.name] = imp.name === 'native:i()' ? () => 0 : () => {
+          throw new Error(`${imp.module} ${imp.name}: only in a native program`);
+        };
+      }
+    }
     instance = await WebAssembly.instantiate(module, imports);
     mark('image instantiated');
     installSourceMap(state, module);

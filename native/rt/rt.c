@@ -63,7 +63,7 @@ RT_NORETURN void rt_throw(R exn) {
   }
   rt_exn = exn;
   rt_handler = h->prev;
-  __builtin_longjmp(h->jb, 1);
+  RT_LONGJMP(h->jb);
 }
 
 /* ------------------------------------------------------------------

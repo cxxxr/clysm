@@ -917,8 +917,7 @@ namestrings a backslash is a slash, \"C:\" is the device \"C\", and
                        (t '(:unix))))
         (pushnew f *features*)))))
 
-#-clysm-native
-(defun %getenv (name)
+(defun #-clysm-native %getenv #+clysm-native %js-getenv (name)
   "The value of the host environment variable NAME, or NIL."
   (let ((process (%node-process)))
     (and process

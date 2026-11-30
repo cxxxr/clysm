@@ -19,7 +19,7 @@
 ;;;;
 ;;;; The operand stack is C variables, one per depth and kind (s3r, s3i...),
 ;;;; as in wabt's wasm2c; blocks are C blocks and labels, branches gotos.
-;;;; try_table is a __builtin_setjmp on a handler that rt_throw longjmps to.
+;;;; try_table is a setjmp (RT_SETJMP) on a handler that rt_throw longjmps to.
 ;;;; return_call is a call with __attribute__((musttail)), but in a
 ;;;; function that has a try_table (where GCC cannot tail-call), a call
 ;;;; and a return.
@@ -461,7 +461,8 @@ function is the host's (all its arguments are C arguments)."
   '(("load" . :load) ("store" . :store)
     ("data" . "(u64)(l0 + 8)")              ; the address of the elements of an array
     ("address" . "(u64)l0")                 ; the address of an object
-    ("object" . "(R)l0")))                  ; the object at an address
+    ("object" . "(R)l0")                    ; the object at an address
+    ("native" . "1")))                      ; 1 here, 0 on Node.js (host/run.mjs)
 
 (defun emit-c-import (f)
   "The definition (in module.h) of the function of a C import F."
@@ -776,7 +777,7 @@ function is the host's (all its arguments are C arguments)."
            (outer-labels *labels*)
            (outer-tries *tries*))
       (emit "{ ~A.prev = rt_handler; rt_handler = &~A;" h h)
-      (emit "if (__builtin_setjmp(~A.jb) == 0) {" h)
+      (emit "if (RT_SETJMP(~A.jb) == 0) {" h)
       (let ((*labels* (cons lab *labels*)) (*tries* (cons h *tries*)) (*stack* entry))
         (unless (emit-body body)
           (emit "rt_handler = ~A.prev;" h)))

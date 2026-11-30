@@ -23,8 +23,8 @@ done
 IN="$1"; OUT="$2"
 CC=${CC:-cc}
 FLAGS="-fno-strict-aliasing -fwrapv -w $CFLAGS"
-# the runtime, compiled once for each compiler and level
-RTO="$ROOT/build/native-rt/$(basename "$CC")"
+# the runtime, compiled once for each compiler and CFLAGS
+RTO="$ROOT/build/native-rt/$(basename "$CC")-$(printf '%s' "$CFLAGS" | cksum | cut -d' ' -f1)"
 mkdir -p "$RTO"
 for f in gc rt host posix process; do
   if [ ! -f "$RTO/$f.o" ] || [ "$RT/$f.c" -nt "$RTO/$f.o" ] || [ "$RT/clysm-rt.h" -nt "$RTO/$f.o" ]; then
