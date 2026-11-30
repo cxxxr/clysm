@@ -347,6 +347,7 @@ VALUE is NIL."
 
 (defun %native-read-octets (fd n)
   "Up to N octets read from FD (waiting for one), or NIL at its end."
+  (%native-wait-input fd)
   (let* ((v (%make-bytes n)) (k (%c-call "clysm_read" "l(ipl)" fd (%c-data v) n)))
     (and (> k 0) (if (= k n) v (subseq v 0 k)))))
 
@@ -509,13 +510,34 @@ and UPDATE-INSTANCE-FOR-REDEFINED-CLASS is called for them."
 
 (defun %net-error () (%from-c-string (%c-call "clysm_net_error" "p()")))
 
-(defun %tcp-connect (host port)
-  "Open a TCP connection to HOST (a string) and PORT; returns a connection id."
-  (let ((fd (%with-c-string (c (string host)) (%c-call "clysm_tcp_connect" "i(pi)" c port))))
-    (when (< fd 0)
+(defvar *tcp-connect-timeout* 30
+  "Seconds that %TCP-CONNECT tries an address of the host before the next.")
+
+(defun %tcp-connect (host port &key (timeout *tcp-connect-timeout*))
+  "Open a TCP connection to HOST (a string) and PORT; returns a connection id.
+Each address of HOST is tried for TIMEOUT seconds; the other threads run
+meanwhile."
+  (let ((addresses (%with-c-string (c (string host))
+                     (%c-call "clysm_tcp_addresses" "L(pi)" c port))))
+    (when (eql addresses 0)
       (error 'simple-error :format-control "cannot connect to ~A:~D: ~A"
                            :format-arguments (list host port (%net-error))))
-    fd))
+    (unwind-protect
+         (let ((reason nil))
+           (do ((a addresses (%c-call "clysm_tcp_address_next" "L(L)" a)))
+               ((eql a 0)
+                (error 'simple-error :format-control "cannot connect to ~A:~D: ~A"
+                                     :format-arguments (list host port reason)))
+             (let ((fd (%c-call "clysm_tcp_connect_start" "i(L)" a)))
+               (if (< fd 0)
+                   (setq reason (%net-error))
+                   (if (%native-wait-fd (- -1 fd) timeout t)
+                       (if (eql 0 (%c-call "clysm_tcp_connect_finish" "i(i)" fd))
+                           (return fd)
+                           (setq reason (%net-error)))
+                       (progn (%c-call "close" "i(i)" fd)
+                              (setq reason "timed out")))))))
+      (%c-call "clysm_tcp_addresses_free" "v(L)" addresses))))
 
 (defun %local-connect (path)
   "Open a connection to the Unix domain socket PATH; returns a connection id."
@@ -546,7 +568,8 @@ START at end of file."
          (n (- end start))
          (direct (and (%bytes-p buffer) (= start 0)))
          (v (if direct buffer (%make-bytes n)))
-         (k (%c-call "clysm_read" "l(ipl)" id (%c-data v) n)))
+         (k (progn (%native-wait-input id)
+                   (%c-call "clysm_read" "l(ipl)" id (%c-data v) n))))
     (when (< k 0)
       (error 'simple-error :format-control "cannot read from the connection ~D (error ~D)"
                            :format-arguments (list id (%c-call "clysm_errno" "i()"))))
@@ -572,7 +595,7 @@ and PORT (0 for any free port); returns the server id and the port."
 
 (defun %tcp-accept (server)
   "Wait for a connection to the server SERVER; returns a connection id."
-  (let ((fd (%c-call "clysm_tcp_accept" "i(i)" server)))
+  (let ((fd (progn (%native-wait-input server) (%c-call "clysm_tcp_accept" "i(i)" server))))
     (when (< fd 0) (error "cannot accept a connection: ~A" (%net-error)))
     fd))
 
@@ -582,6 +605,217 @@ and PORT (0 for any free port); returns the server id and the port."
 
 (defun %tcp-close-server (server) (%c-call "close" "i(i)" server) t)
 (defun %tcp-close (id) (%c-call "close" "i(i)" id) t)
+
+
+;;; ------------------------------------------------------------
+;;; Green threads (runtime/thread.lisp has the rest; docs/NATIVE.md
+;;; "Threads"): each thread runs on a C stack of its own (native/rt/coro.c)
+;;; and has its own dynamic bindings, which are taken out of the symbols
+;;; while it does not run.  One runs until it waits (a lock, a condition
+;;; variable, another thread, SLEEP, THREAD-YIELD, input from a socket, a
+;;; pipe or the terminal) or its time slice is over at an interrupt check;
+;;; then the scheduler switches to the next that can run, or waits (poll)
+;;; until one can.
+;;; ------------------------------------------------------------
+
+;;; (THREAD-NATIVE of a thread: its stack, its binding stack and depth while
+;;; it does not run, when its wait is over, whether it was woken, and the
+;;; file descriptor whose input it waits for)
+(defstruct (%nthread (:constructor %make-nthread (handle bstack bsp)))
+  handle bstack bsp (deadline nil) (woken nil) (fd nil))
+
+(defvar *%run-queue* nil "The threads that can run and wait for their turn, in order.")
+(defvar *%dead-stacks* nil "The stacks of threads that ended, freed by the next switch.")
+(defparameter *thread-stack-megabytes*
+  (let ((v (ignore-errors (parse-integer (or (%getenv "CLYSM_THREAD_STACK_MB") "")))))
+    (or v 256))
+  "The size of the stack of a thread (reserved: its pages are made as it grows).")
+
+(defun %threads-supported-p () t)
+
+(defun %can-wait-p ()
+  "True if the current thread can wait letting the others run."
+  (and *threads-started* t))
+
+(defun %nthread-of (th)
+  (or (thread-native th)
+      ;; (the program's own thread: its stack is the program's)
+      (setf (thread-native th)
+            (%make-nthread (%c-call "clysm_coro_current" "L()") nil 0))))
+
+(defun %switch-to (th)
+  "Run the thread TH (not the current one) until another switches back."
+  (let* ((self (current-thread))
+         (from (%nthread-of self))
+         (to (%nthread-of th)))
+    (unless (eq self th)
+      ;; this thread's bindings out of the symbols, TH's in
+      (let ((stack (%bstack)) (top (%bsp)))
+        (setf (%nthread-bstack from) stack (%nthread-bsp from) top)
+        (%swap-bindings stack top nil))
+      (%swap-bindings (%nthread-bstack to) (%nthread-bsp to) t)
+      (%set-bstack (%nthread-bstack to))
+      (%set-bsp (%nthread-bsp to))
+      (%c-call "clysm_coro_switch" "v(L)" (%nthread-handle to))
+      ;; (back: the thread that switched here gave this one its bindings)
+      (loop while *%dead-stacks*
+            do (%c-call "clysm_coro_free" "v(L)" (pop *%dead-stacks*)))
+      (%resumed))))
+
+(defun %runnable-waiters (block)
+  "Make the waiting threads whose wait is over runnable: their time passed,
+their input came.  BLOCK: wait (poll) until there is one; false if there is
+none to wait for."
+  (let ((now (get-internal-real-time)) (earliest nil) (fds nil) (found nil))
+    (dolist (th *all-threads*)
+      (let ((n (thread-native th)))
+        (when (and n (eq (thread-state th) :waiting) (thread-wake th)
+                   (not (member th *%run-queue*)))
+          (let ((deadline (%nthread-deadline n)) (fd (%nthread-fd n)))
+            (cond ((and deadline (<= deadline now))
+                   (setf (thread-wake th) nil)
+                   (setq *%run-queue* (append *%run-queue* (list th)) found t))
+                  ((and fd (= 1 (%c-call "clysm_fd_ready" "i(i)" fd)))
+                   (setf (thread-wake th) nil (%nthread-woken n) t)
+                   (setq *%run-queue* (append *%run-queue* (list th)) found t))
+                  (t (when (and deadline (or (null earliest) (< deadline earliest))) (setq earliest deadline))
+                     (when fd (push fd fds))))))))
+    (cond (found t)
+          ((not block) nil)
+          ((and (null earliest) (null fds)) nil)
+          (t (let ((v (%c-int32-array fds)))
+               (%c-call "clysm_poll_fds" "v(pii)" (%c-data v) (length fds)
+                        (if earliest (max 0 (- earliest now)) -1)))
+             (%runnable-waiters nil)
+             t))))
+
+(defun %schedule ()
+  "The current thread waits or yields: run the next thread that can run
+(this one, when it is the next)."
+  (loop
+    (let ((next (pop *%run-queue*)))
+      (cond ((null next)
+             (unless (%runnable-waiters t)
+               (error "~S waits for ever: every thread waits for another" (current-thread))))
+            ((thread-alive-p next)
+             (return (%switch-to next)))))))
+
+(defun %wait (&optional timeout what)
+  "Wait until another thread ends the wait (%WAKE) or, with TIMEOUT
+(seconds), until it is over: :WOKEN or :TIMEOUT.  The thread's interrupts
+run first."
+  (let* ((th (current-thread)) (n (%nthread-of th)))
+    (%run-interrupts th)
+    (setf (thread-wake th) t
+          (thread-state th) :waiting
+          (thread-waiting-for th) what
+          (%nthread-woken n) nil
+          (%nthread-deadline n) (and timeout (+ (get-internal-real-time)
+                                                (max 0 (round (* timeout +ms-per-second+))))))
+    (unwind-protect (%schedule)
+      (setf (thread-wake th) nil
+            (thread-state th) :running
+            (thread-waiting-for th) nil
+            (%nthread-deadline n) nil
+            (%nthread-fd n) nil))
+    (%run-interrupts th)
+    (if (%nthread-woken n) :woken :timeout)))
+
+(defun %wake (thread)
+  (when (thread-wake thread)
+    (setf (thread-wake thread) nil)
+    (setf (%nthread-woken (%nthread-of thread)) t)
+    (incf *wakeups*)
+    (setq *%run-queue* (append *%run-queue* (list thread)))))
+
+(defun %native-wait-input (fd &optional timeout)
+  "Wait, letting the other threads run (with threads), until FD can be read
+or TIMEOUT seconds passed: false if the time was over.  (Without threads it
+does not wait: the read that follows does.)"
+  (%native-wait-fd fd timeout (not (%can-wait-p))))
+
+(defun %native-wait-fd (code timeout block)
+  "Wait until CODE is ready: a file descriptor (>= 0) that can be read, or
+-1-fd for one that can be written, or TIMEOUT seconds (NIL: no limit)
+passed: false if the time was over.  With threads the others run meanwhile;
+else BLOCK: wait (poll), or return true at once."
+  (let ((deadline (and timeout (+ (get-internal-real-time)
+                                  (round (* timeout +ms-per-second+))))))
+    (loop
+      (when (= 1 (%c-call "clysm_fd_ready" "i(i)" code)) (return t))
+      (let ((left (and deadline (- deadline (get-internal-real-time)))))
+        (when (and left (<= left 0)) (return nil))
+        (cond ((%can-wait-p)
+               (setf (%nthread-fd (%nthread-of (current-thread))) code)
+               (incf *io-waiters*)
+               (unwind-protect (%wait (and left (/ left +ms-per-second+)) :input)
+                 (decf *io-waiters*)))
+              ((not block) (return t))
+              (t (let ((v (%c-int32-array (list code))))
+                   (%c-call "clysm_poll_fds" "v(pii)" (%c-data v) 1 (if left (max 0 left) -1)))))))))
+
+(defun %fd-wait-input ()
+  "With threads, wait for input from the terminal letting the others run."
+  (%native-wait-input 0))
+
+(defun thread-yield ()
+  "Let the other threads that can run, run."
+  (when (and (%can-wait-p) (or *%run-queue* (%runnable-waiters nil)))
+    (let ((th (current-thread)))
+      (setq *%run-queue* (append *%run-queue* (list th)))
+      (%schedule)
+      (%run-interrupts th)))
+  nil)
+
+(defun %thread-poll ()
+  (when *threads-started*
+    (%set-poll-count *poll-interval*)
+    (let ((th (current-thread)))
+      (when (thread-interrupts th)
+        (%run-interrupts th))
+      ;; preemption: its time slice is over and another thread may run
+      (when (and (not *preemption-inhibited*) (cdr *all-threads*)
+                 (>= (- (get-internal-real-time) *slice-start*) *time-slice*))
+        (thread-yield)))))
+
+(defun make-thread (function &key name)
+  "Start a thread that calls FUNCTION; it runs when the current thread waits."
+  (%main-thread)
+  (%nthread-of (%main-thread))
+  (let* ((th (%make-thread name function))
+         (handle (%c-call "clysm_coro_new" "L(L)" (* *thread-stack-megabytes* 1024 1024))))
+    (when (eql handle 0) (error "cannot make the stack of a thread"))
+    (setf (thread-native th) (%make-nthread handle (make-array 64) 0))
+    (%register-c-callback
+     handle
+     (lambda (frame)
+       (declare (ignore frame))
+       ;; nothing of the dynamic environment of the thread that made it
+       (let ((*current-thread* th)
+             (*handler-frames* (%make-handler-frames 8 nil))
+             (*handler-clusters* 0)
+             (*restart-frames* (%make-restart-frames 8 nil))
+             (*restart-clusters* 0)
+             (*condition-restarts* nil)
+             (*debug-frame-stack* nil))
+         (setf (thread-state th) :running)
+         (%resumed)
+         (%run-thread th)
+         ;; it ended: its stack is freed from another, which runs now (as
+         ;; this thread: *CURRENT-THREAD* is still bound)
+         (remhash handle *%c-callbacks*)
+         (push handle *%dead-stacks*)
+         (loop (%schedule)))))
+    (push th *all-threads*)
+    (setq *threads-started* t)
+    ;; the thread that made it goes on first
+    (setq *%run-queue* (append *%run-queue* (list th)))
+    th))
+
+(defun %call-as-main-thread (function)
+  (multiple-value-prog1 (funcall function) (%main-done)))
+
+(defun %main-done () nil)
 
 ;;; (a native program has them from its start: they are where it runs, and
 ;;; as SBCL's, its *DEFAULT-PATHNAME-DEFAULTS* is the working directory)

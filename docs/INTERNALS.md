@@ -9934,6 +9934,62 @@ within the noise; `bench/clos.lisp` 1.08–1.09 both compiled, 1.07 → 1.06
 in a script; Lem's redisplay probe 1356–1390 against 1371–1385 ms; the
 REPL image +16.8 KB.
 
+### The native back end against WebAssembly and SBCL
+
+The native back end (docs/NATIVE.md) translates the same module to C, so its
+code is that of WebAssembly with a C compiler in place of the engine's.
+Measured on an AMD Ryzen AI Max+ 395 (Linux x86-64, 32 threads), SBCL 2.6.0,
+Node.js 24, the program compiled by `cc -O2` (GCC 15); times in ms, the best
+of two runs, the ratio to SBCL's time in parentheses:
+
+| bench/suite.lisp | SBCL | WebAssembly | native |
+|---|---|---|---|
+| b-fib | 62 | 15 (0.24) | 14 (0.23) |
+| b-tak | 109 | 43 (0.39) | 35 (0.32) |
+| b-call | 92 | 49 (0.53) | 37 (0.40) |
+| b-float | 67 | 11 (0.16) | 9 (0.13) |
+| b-mandel | 122 | 8 (0.07) | 7 (0.06) |
+| b-matmul | 74 | 71 (0.96) | 55 (0.74) |
+| b-string | 112 | 54 (0.48) | 50 (0.45) |
+| b-sort | 121 | 57 (0.47) | 59 (0.49) |
+| b-clos | 97 | 61 (0.63) | 56 (0.58) |
+| b-hash | 119 | 129 (1.08) | 120 (1.01) |
+| b-catch | 77 | 33 (0.43) | 61 (0.79) |
+| b-list | 123 | 101 (0.82) | 195 (1.59) |
+| b-make-instance | 35 | 34 (0.97) | 64 (1.83) |
+| b-bignum | 11 | 18 (1.64) | 25 (2.27) |
+| b-deriv | 123 | 129 (1.05) | 460 (3.74) |
+| geometric mean of 24 | | 0.62 | 0.67 |
+
+Code that computes is as fast as on V8, or faster (calls, floats, arrays).
+What allocates many short-lived objects is slower: `b-deriv` (conses) 3.6
+times WebAssembly's time, `b-list`, `b-make-instance`.  The collector is a
+mark-sweep that does not move (FFI buffers need no pinning) and has no
+nursery, against V8's generational one with a bump allocator; it is the
+first thing to change (a nursery of its own, or Boehm's collector with its
+thread-local free lists), before the representation.  `b-catch` is slower
+by the `setjmp` of each `catch`/`unwind-protect`.
+
+Clairn (`time URL`, the phases of a page; images and style sheets are
+fetched from the network):
+
+| ms | SBCL | native |
+|---|---|---|
+| text.npr.org: layout | 14 | 20 |
+| ja.wikipedia.org/wiki/Common_Lisp: css (6 sheets) | 407 | 556 |
+| ja.wikipedia.org: style | 35 | 48 |
+| ja.wikipedia.org: images | 631 | 2193 |
+| ja.wikipedia.org: layout | 55 | 158 |
+
+Layout allocates (boxes, lines, lists): 1.4 to 3 times SBCL's time, the
+collector again.  The images of a page are fetched by eight threads
+(`pmap`); on SBCL they are threads of the system, natively green threads
+of which one runs at a time, and the TLS handshakes (OpenSSL in C, which
+does not yield) are made one after the other: 3.5 times.  Making the
+sockets non-blocking for OpenSSL (it returns "want read" and the thread
+waits through the scheduler) would let the handshakes overlap.  The fixnum
+of 31 bits is not what costs here: the integers of layout are small.
+
 ## Building and distributing
 
 `bin/clysm` needs SBCL, which hosts the cross compiler. `tools/build-npm.sh`

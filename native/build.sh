@@ -22,21 +22,23 @@ while [ $# -gt 0 ]; do
 done
 IN="$1"; OUT="$2"
 CC=${CC:-cc}
-FLAGS="-fno-strict-aliasing -fwrapv -w $CFLAGS"
+# (-pipe: the assembler reads the compiler's output from a pipe, not from a
+# file of tens of megabytes in /tmp for each part)
+FLAGS="-pipe -fno-strict-aliasing -fwrapv -w $CFLAGS"
 # the runtime, compiled once for each compiler and CFLAGS
 RTO="$ROOT/build/native-rt/$(basename "$CC")-$(printf '%s' "$CFLAGS" | cksum | cut -d' ' -f1)"
 mkdir -p "$RTO"
-for f in gc rt host posix process net; do
+for f in gc rt host posix process net coro; do
   if [ ! -f "$RTO/$f.o" ] || [ "$RT/$f.c" -nt "$RTO/$f.o" ] || [ "$RT/clysm-rt.h" -nt "$RTO/$f.o" ]; then
-    $CC -O2 -g $FLAGS -I"$RT" -c "$RT/$f.c" -o "$RTO/$f.o.tmp$$" && mv "$RTO/$f.o.tmp$$" "$RTO/$f.o"
+    $CC -O2 -g $FLAGS -I"$RT" -c "$RT/$f.c" -o "$RTO/$f.o.tmp$$" && mv "$RTO/$f.o.tmp$$" "$RTO/$f.o" || exit 1
   fi
 done
 if [ -n "$RUNTIME_ONLY" ]; then sbcl --script "$ROOT/native/translate.lisp"; exit; fi
 DIR="$OUT.c"
 rm -rf "$DIR"; mkdir -p "$DIR"
-sbcl --script "$ROOT/native/translate.lisp" "$IN" "$DIR" > "$DIR/translate.log" 2>&1 || { cat "$DIR/translate.log" >&2; exit 1; }
+sbcl --dynamic-space-size "${CLYSM_TRANSLATE_HEAP_MB:-8192}" --script "$ROOT/native/translate.lisp" "$IN" "$DIR" > "$DIR/translate.log" 2>&1 || { cat "$DIR/translate.log" >&2; exit 1; }
 cd "$DIR"
 ls *.c | xargs -P "$JOBS" -I{} $CC $OPT $FLAGS -I"$RT" -c {} -o {}.o
 cd - > /dev/null
-$CC -o "$OUT" "$DIR"/*.o "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
+$CC -o "$OUT" "$DIR"/*.o "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
 [ -n "$KEEP" ] || rm -rf "$DIR"

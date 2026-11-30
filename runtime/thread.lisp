@@ -26,7 +26,8 @@
   (wake nil)                            ; ends the current wait (a JavaScript function)
   (interrupts nil)                      ; functions to call, in order
   (joiners nil)                         ; threads waiting for it to end
-  (waiting-for nil))                    ; what it waits for (for display)
+  (waiting-for nil)                     ; what it waits for (for display)
+  #+clysm-native (native nil))          ; (its stack and bindings: runtime/native.lisp)
 
 ;;; (a method of PRINT-OBJECT, which a shaken program keeps only with the
 ;;; printer, rather than a print function, which the class would keep)
@@ -72,10 +73,12 @@ threads run.")
 (defun thread-alive-p (thread)
   (not (member (thread-state thread) '(:finished :aborted))))
 
+#-clysm-native
 (defun %threads-supported-p ()
   "True if this host can run threads: JavaScript can suspend WebAssembly."
   (%js-suspending-p))
 
+#-clysm-native
 (defun %can-wait-p ()
   "True if the current thread can wait without blocking the others."
   (and *threads-started* (js:can-await-p)))
@@ -94,6 +97,7 @@ promise is resolved with 1."
                         (%js-helper "deferred")))
               ms))
 
+#-clysm-native
 (defun %wait (&optional timeout what)
   "Wait until another thread ends the wait (%WAKE) or, with TIMEOUT
 (seconds), until it is over: :WOKEN or :TIMEOUT.  The thread's interrupts
@@ -116,6 +120,7 @@ run first."
         (%run-interrupts th)
         (if (eql r 1) :timeout :woken)))))
 
+#-clysm-native
 (defun %wake (thread)
   (let ((end (thread-wake thread)))
     (when end
@@ -137,6 +142,7 @@ its value."
 
 (%defvar-host *js-yield* nil)
 
+#-clysm-native
 (defun thread-yield ()
   "Let the other threads that can run, run."
   (when (%can-wait-p)
@@ -164,6 +170,7 @@ its value."
 ;;; the others get their turn when the thread's time slice is over
 ;;; (preemption), or when one waiting for input got input, one's SLEEP is
 ;;; over or one was woken (by a lock released, a notification...).
+#-clysm-native
 (defun %thread-poll ()
   (when *threads-started*
     ;; checked more often while threads run
@@ -188,6 +195,7 @@ its value."
             (setq *last-wakeups* *wakeups* yield t))
           (when yield (thread-yield)))))))
 
+#-clysm-native
 (defun %fd-wait-input ()
   "With threads, wait for input from the terminal letting the others run."
   (when (%can-wait-p)
@@ -199,6 +207,7 @@ its value."
 ;;; ------------------------------------------------------------
 ;;; threads
 
+#-clysm-native
 (defun make-thread (function &key name)
   "Start a thread that calls FUNCTION; it runs when the current thread waits."
   (unless (%threads-supported-p)
@@ -426,6 +435,7 @@ calls it inside the function of a heap image, which was called by it).")
 
 (defun %main-calls-reset () (setq *%main-calls* 0))
 
+#-clysm-native
 (defun %call-as-main-thread (function)
   "Call FUNCTION as the main thread, a computation that can wait, where the
 host gives computations deep stacks; else call it."
@@ -444,6 +454,7 @@ host gives computations deep stacks; else call it."
         nil)
       (multiple-value-prog1 (funcall function) (%main-done))))
 
+#-clysm-native
 (defun %main-done ()
   "Tell the host that the program's main function has returned: a host
 whose process the program owns (host/run.mjs, in the main thread) ends the

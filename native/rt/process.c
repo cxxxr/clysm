@@ -121,3 +121,27 @@ int32_t clysm_open_for(const char *path, int32_t how) {
 }
 
 void clysm_ignore_sigpipe(void) { signal(SIGPIPE, SIG_IGN); }
+
+/* what a thread waits for (runtime/native.lisp): a file descriptor FD >= 0
+ * to read, or -1-FD to write */
+static void wait_code(int32_t code, struct pollfd *p) {
+  p->fd = code >= 0 ? code : -1 - code;
+  p->events = code >= 0 ? POLLIN : POLLOUT;
+  p->revents = 0;
+}
+
+/* 1 if what CODE waits for is there (or the descriptor is closed or failed) */
+int32_t clysm_fd_ready(int32_t code) {
+  struct pollfd p;
+  wait_code(code, &p);
+  return poll(&p, 1, 0) > 0;
+}
+
+/* waits until one of the N CODES is ready, at most TIMEOUT milliseconds
+ * (-1: no limit) */
+void clysm_poll_fds(const int32_t *codes, int32_t n, int32_t timeout) {
+  struct pollfd p[64];
+  if (n > 64) n = 64;
+  for (int i = 0; i < n; i++) wait_code(codes[i], &p[i]);
+  while (poll(p, n, timeout) < 0 && errno == EINTR) {}
+}
