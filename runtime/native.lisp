@@ -510,13 +510,34 @@ and UPDATE-INSTANCE-FOR-REDEFINED-CLASS is called for them."
 
 (defun %net-error () (%from-c-string (%c-call "clysm_net_error" "p()")))
 
-(defun %tcp-connect (host port)
-  "Open a TCP connection to HOST (a string) and PORT; returns a connection id."
-  (let ((fd (%with-c-string (c (string host)) (%c-call "clysm_tcp_connect" "i(pi)" c port))))
-    (when (< fd 0)
+(defvar *tcp-connect-timeout* 30
+  "Seconds that %TCP-CONNECT tries an address of the host before the next.")
+
+(defun %tcp-connect (host port &key (timeout *tcp-connect-timeout*))
+  "Open a TCP connection to HOST (a string) and PORT; returns a connection id.
+Each address of HOST is tried for TIMEOUT seconds; the other threads run
+meanwhile."
+  (let ((addresses (%with-c-string (c (string host))
+                     (%c-call "clysm_tcp_addresses" "L(pi)" c port))))
+    (when (eql addresses 0)
       (error 'simple-error :format-control "cannot connect to ~A:~D: ~A"
                            :format-arguments (list host port (%net-error))))
-    fd))
+    (unwind-protect
+         (let ((reason nil))
+           (do ((a addresses (%c-call "clysm_tcp_address_next" "L(L)" a)))
+               ((eql a 0)
+                (error 'simple-error :format-control "cannot connect to ~A:~D: ~A"
+                                     :format-arguments (list host port reason)))
+             (let ((fd (%c-call "clysm_tcp_connect_start" "i(L)" a)))
+               (if (< fd 0)
+                   (setq reason (%net-error))
+                   (if (%native-wait-fd (- -1 fd) timeout t)
+                       (if (eql 0 (%c-call "clysm_tcp_connect_finish" "i(i)" fd))
+                           (return fd)
+                           (setq reason (%net-error)))
+                       (progn (%c-call "close" "i(i)" fd)
+                              (setq reason "timed out")))))))
+      (%c-call "clysm_tcp_addresses_free" "v(L)" addresses))))
 
 (defun %local-connect (path)
   "Open a connection to the Unix domain socket PATH; returns a connection id."
@@ -654,7 +675,7 @@ none to wait for."
             (cond ((and deadline (<= deadline now))
                    (setf (thread-wake th) nil)
                    (setq *%run-queue* (append *%run-queue* (list th)) found t))
-                  ((and fd (= 1 (%c-call "clysm_readable" "i(i)" fd)))
+                  ((and fd (= 1 (%c-call "clysm_fd_ready" "i(i)" fd)))
                    (setf (thread-wake th) nil (%nthread-woken n) t)
                    (setq *%run-queue* (append *%run-queue* (list th)) found t))
                   (t (when (and deadline (or (null earliest) (< deadline earliest))) (setq earliest deadline))
@@ -663,7 +684,7 @@ none to wait for."
           ((not block) nil)
           ((and (null earliest) (null fds)) nil)
           (t (let ((v (%c-int32-array fds)))
-               (%c-call "clysm_poll_read" "v(pii)" (%c-data v) (length fds)
+               (%c-call "clysm_poll_fds" "v(pii)" (%c-data v) (length fds)
                         (if earliest (max 0 (- earliest now)) -1)))
              (%runnable-waiters nil)
              t))))
@@ -707,14 +728,31 @@ run first."
     (incf *wakeups*)
     (setq *%run-queue* (append *%run-queue* (list thread)))))
 
-(defun %native-wait-input (fd)
-  "Wait, letting the other threads run, until FD can be read (with threads)."
-  (when (%can-wait-p)
-    (loop until (= 1 (%c-call "clysm_readable" "i(i)" fd))
-          do (setf (%nthread-fd (%nthread-of (current-thread))) fd)
-             (incf *io-waiters*)
-             (unwind-protect (%wait nil :input)
-               (decf *io-waiters*)))))
+(defun %native-wait-input (fd &optional timeout)
+  "Wait, letting the other threads run (with threads), until FD can be read
+or TIMEOUT seconds passed: false if the time was over.  (Without threads it
+does not wait: the read that follows does.)"
+  (%native-wait-fd fd timeout (not (%can-wait-p))))
+
+(defun %native-wait-fd (code timeout block)
+  "Wait until CODE is ready: a file descriptor (>= 0) that can be read, or
+-1-fd for one that can be written, or TIMEOUT seconds (NIL: no limit)
+passed: false if the time was over.  With threads the others run meanwhile;
+else BLOCK: wait (poll), or return true at once."
+  (let ((deadline (and timeout (+ (get-internal-real-time)
+                                  (round (* timeout +ms-per-second+))))))
+    (loop
+      (when (= 1 (%c-call "clysm_fd_ready" "i(i)" code)) (return t))
+      (let ((left (and deadline (- deadline (get-internal-real-time)))))
+        (when (and left (<= left 0)) (return nil))
+        (cond ((%can-wait-p)
+               (setf (%nthread-fd (%nthread-of (current-thread))) code)
+               (incf *io-waiters*)
+               (unwind-protect (%wait (and left (/ left +ms-per-second+)) :input)
+                 (decf *io-waiters*)))
+              ((not block) (return t))
+              (t (let ((v (%c-int32-array (list code))))
+                   (%c-call "clysm_poll_fds" "v(pii)" (%c-data v) 1 (if left (max 0 left) -1)))))))))
 
 (defun %fd-wait-input ()
   "With threads, wait for input from the terminal letting the others run."
