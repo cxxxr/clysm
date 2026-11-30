@@ -178,7 +178,8 @@ compares their output with their `.expected` files.
 `.github/workflows/native.yml` runs them on Linux and macOS, the cases on
 three runners of each (`NATIVE_SHARD=I/3`: every case is a whole program
 translated and compiled, 70 minutes on one runner of four cores), the
-programs of `tests/native` on the first.  `SHAKE=1` would make the programs
+programs of `tests/native` on a runner of their own (each is built with
+CFFI, 25 minutes on macOS).  `SHAKE=1` would make the programs
 much smaller, but three cases need what shaking leaves out (functions
 reached by `eval` or by name), on WebAssembly too.
 
