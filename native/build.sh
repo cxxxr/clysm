@@ -22,7 +22,9 @@ while [ $# -gt 0 ]; do
 done
 IN="$1"; OUT="$2"
 CC=${CC:-cc}
-FLAGS="-fno-strict-aliasing -fwrapv -w $CFLAGS"
+# (-pipe: the assembler reads the compiler's output from a pipe, not from a
+# file of tens of megabytes in /tmp for each part)
+FLAGS="-pipe -fno-strict-aliasing -fwrapv -w $CFLAGS"
 # the runtime, compiled once for each compiler and CFLAGS
 RTO="$ROOT/build/native-rt/$(basename "$CC")-$(printf '%s' "$CFLAGS" | cksum | cut -d' ' -f1)"
 mkdir -p "$RTO"
