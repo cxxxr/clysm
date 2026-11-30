@@ -59,20 +59,33 @@ jobs:
             echo "CHROME=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" >> "$GITHUB_ENV"
           else
             sudo apt-get update -q
-            sudo apt-get install -y -q libsdl2-2.0-0 libsdl2-image-2.0-0 libfreetype6 libharfbuzz0b libfontconfig1 fonts-noto-cjk > /dev/null
+            sudo apt-get install -y -q libsdl2-2.0-0 libsdl2-image-2.0-0 libfreetype6 libharfbuzz0b libfontconfig1 \
+              fonts-noto-core fonts-noto-mono fonts-noto-cjk fonts-noto-cjk-extra fonts-noto-color-emoji \
+              fonts-liberation fonts-urw-base35 fonts-dejavu-core fonts-freefont-ttf fonts-droid-fallback > /dev/null
           fi
       - name: Quicklisp
         run: |
           curl -sfLO https://beta.quicklisp.org/quicklisp.lisp
           sbcl --non-interactive --load quicklisp.lisp \
             --eval '(quicklisp-quickstart:install)' --eval '(ql:quickload (list :cffi :cl+ssl))' > /dev/null
+      # the tests as a native program and on SBCL, on this runner: the same
+      # tests fail (some depend on the fonts of the system)
       - name: Tests
         working-directory: clairn
-        run: scripts/test-native 2>&1 | grep -v '^;' | tail -20
+        run: |
+          scripts/test-native > native.txt 2>&1 || true
+          scripts/test-sbcl > sbcl.txt 2>&1 || true
+          for f in native sbcl; do
+            grep -a ' tests, .* checks' $f.txt || { tail -30 $f.txt; echo "$f: the tests did not run to the end"; exit 1; }
+            grep -ao '^  FAIL [^:]*' $f.txt | sort > $f.fail || true
+          done
+          diff sbcl.fail native.fail && echo "the same tests fail natively as on SBCL ($(wc -l < sbcl.fail))"
       - name: Build
+        if: success() || failure()
         working-directory: clairn
         run: /usr/bin/time scripts/native-build 2>&1 | grep -v '^;' | tail -5
       - name: M4 to M7
+        if: success() || failure()
         working-directory: clairn
         run: |
           status=0
