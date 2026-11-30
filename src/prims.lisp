@@ -7457,6 +7457,12 @@ rounded to odd (Schubfach's rop)."
 (defhelper :native-host-error :i-v ()
   '(:local.get 0) :ref.i31
   `(:global.get ,(sym-global 'clysm-sys::%native-host-error)) '(:call (:callsym 1)) :drop)
+;; a native program: a callback of C (native/wasm-c.lisp: emit-c-callback)
+;; calls the Lisp function of its address with the address of its frame
+;; (runtime/native.lisp: %native-callback)
+(defhelper :native-callback :ll-e ()
+  '(:local.get 0) '(:call :u64-int) '(:local.get 1) '(:call :u64-int)
+  `(:global.get ,(sym-global 'clysm-sys::%native-callback)) '(:call (:callsym 2)))
 ;; the same for a function of JS:ASYNC-FUNCTION (called through WebAssembly.promising)
 (defhelper :lisp-apply-async :xx-x ()
   '(:local.get 0) '(:struct.new :foreign) '(:local.get 1) '(:struct.new :foreign)
@@ -9240,6 +9246,14 @@ address of the function."
 
 (defun c-call-node (module field sig args env &optional pointer)
   (unless (stringp sig) (error "the C signature of ~A is not a constant string" field))
+  ;; code compiled into the running image, which is WebAssembly, as when
+  ;; `clysm build --target native` loads the systems of the program into
+  ;; it: a call of C does nothing there and returns 0 (NIL for v), as
+  ;; (SYS::%C-OP "native" "i()") does; what the systems do with C when they
+  ;; are loaded, the program does again when it starts
+  (when *live-mode*
+    (return-from c-call-node
+      (convert `(progn ,@args ,(if (char= (c-sig-parts sig) #\v) nil 0)) env)))
   (multiple-value-bind (r params) (c-sig-parts sig)
     (unless (= (length args) (+ (length params) (if pointer 1 0)))
       (error "~A takes ~D arguments (~A), not ~D" field (length params) sig (length args)))
@@ -9256,6 +9270,16 @@ address of the function."
   (destructuring-bind (name sig &rest args) (rest form)
     (unless (stringp name) (error "the name of the C function of ~S is not a constant string" form))
     (c-call-node "c" (format nil "~A:~A" name sig) sig args env)))
+
+;; (SYS::%C-CALLBACK "NAME" "sig"): the address of a C function of the
+;; signature SIG that calls the Lisp function registered for that address
+;; (runtime/native.lisp: %NATIVE-CALLBACK); NAME tells one from another
+(defnative clysm-sys::%c-callback (form env)
+  (destructuring-bind (name sig) (rest form)
+    (unless (and (stringp name) (stringp sig))
+      (error "the name and signature of ~S are not constant strings" form))
+    (c-sig-parts sig)
+    (c-call-node "cb" (format nil "~A:~A" name sig) "p()" nil env)))
 
 (defnative clysm-sys::%c-call-pointer (form env)
   (destructuring-bind (sig &rest args) (rest form)

@@ -7,8 +7,36 @@
 ;;;; native/rt/posix.c).  A function of JavaScript called in a native program
 ;;;; signals an error (%NATIVE-HOST-ERROR).
 
+;;; (also in the WebAssembly runtime: the image that builds a native program
+;;; loads CFFI's callbacks, contrib/cffi/cffi-clysm.lisp)
+(defvar *%c-callbacks* nil
+  "NIL, or a table: the address of a callback of C (SYS::%C-CALLBACK) -> the Lisp function it
+calls, with the address of its frame: 8 octets for the result, then the
+arguments, 8 octets each.")
+
+(defun %register-c-callback (address function)
+  "Register FUNCTION for the callback of C at ADDRESS (0, which is not
+registered, in the image that builds a native program); ADDRESS."
+  (unless (eql address 0)
+    (setf (gethash address (or *%c-callbacks* (setq *%c-callbacks* (make-hash-table)))) function))
+  address)
+
+
 #+clysm-native
 (progn
+
+(defmacro %native-p ()
+  "True in a native program, false when its module runs on Node.js (as when
+it is built: src/preinit.lisp runs the runtime's toplevel forms there)."
+  `(eql 1 (%c-op "native" "i()")))
+
+(defun %native-callback (address frame)
+  "Called by the callback of C at ADDRESS (native/wasm-c.lisp)."
+  (let ((f (and *%c-callbacks* (gethash address *%c-callbacks*))))
+    (if f
+        (funcall f frame)
+        (error "no Lisp function for the callback at #x~X" address))
+    nil))
 
 (defun %native-host-error (k)
   "Called by the host function of the import K that a native program has not."
@@ -190,18 +218,19 @@ of (name . directory-p)."
 ;;; ------------------------------------------------------------
 
 (defun %init-host-features ()
-  "Add the host operating system to *FEATURES* (CLHS 24.1.2.1.1)."
-  (let ((platform (%from-c-string (%c-call "clysm_platform" "p()"))))
-    (dolist (f (cond ((string= platform "linux") '(:unix :linux))
-                     ((string= platform "darwin") '(:unix :darwin :bsd))
-                     ((string= platform "freebsd") '(:unix :bsd :freebsd))
-                     (t '(:unix))))
-      (pushnew f *features*))))
-
-(defmacro %native-p ()
-  "True in a native program, false when its module runs on Node.js (as when
-it is built: src/preinit.lisp runs the runtime's toplevel forms there)."
-  `(eql 1 (%c-op "native" "i()")))
+  "Add the host operating system and processor to *FEATURES* (CLHS
+24.1.2.1.1), with the names of trivial-features."
+  (if (%native-p)
+      (let ((platform (%from-c-string (%c-call "clysm_platform" "p()"))))
+        (dolist (f (cond ((string= platform "linux") '(:unix :linux))
+                         ((string= platform "darwin") '(:unix :darwin :bsd))
+                         ((string= platform "freebsd") '(:unix :bsd :freebsd))
+                         (t '(:unix))))
+          (pushnew f *features*)))
+      (%js-init-host-features))
+  (pushnew :little-endian *features*)
+  (pushnew :64-bit *features*)
+  (pushnew (%host-processor) *features*))
 
 (defun %getenv (name)
   "The value of the environment variable NAME, or NIL."
@@ -227,6 +256,15 @@ VALUE is NIL."
 
 (defun %chdir (directory)
   (%with-c-string (c (namestring directory)) (= 0 (%c-call "chdir" "i(p)" c))))
+
+(defun %native-processor-name ()
+  (%from-c-string (%c-call "clysm_processor" "p()")))
+
+(defun %host-processor ()
+  "The processor, a keyword of trivial-features (:X86-64, :ARM64)."
+  (if (%native-p)
+      (intern (string-upcase (%native-processor-name)) "KEYWORD")
+      (%js-host-processor)))
 
 (defun %native-random-seed () (%c-call "clysm_random_seed" "i()"))
 
@@ -461,5 +499,91 @@ and UPDATE-INSTANCE-FOR-REDEFINED-CLASS is called for them."
               *live-instances-hook* (lambda (class) (reverse (gethash class table)))))
       (setq *track-instance-hook* nil))
   on)
+
+
+
+;;; ------------------------------------------------------------
+;;; Sockets (runtime/stream.lisp: socket streams; native/rt/net.c): a
+;;; connection is its file descriptor
+;;; ------------------------------------------------------------
+
+(defun %net-error () (%from-c-string (%c-call "clysm_net_error" "p()")))
+
+(defun %tcp-connect (host port)
+  "Open a TCP connection to HOST (a string) and PORT; returns a connection id."
+  (let ((fd (%with-c-string (c (string host)) (%c-call "clysm_tcp_connect" "i(pi)" c port))))
+    (when (< fd 0)
+      (error 'simple-error :format-control "cannot connect to ~A:~D: ~A"
+                           :format-arguments (list host port (%net-error))))
+    fd))
+
+(defun %local-connect (path)
+  "Open a connection to the Unix domain socket PATH; returns a connection id."
+  (let ((fd (%with-c-string (c (namestring path)) (%c-call "clysm_local_connect" "i(p)" c))))
+    (when (< fd 0)
+      (error 'simple-error :format-control "cannot connect to ~A: ~A"
+                           :format-arguments (list path (%net-error))))
+    fd))
+
+(defun %tcp-write (id octets &key (start 0) end)
+  "Write the octets of the vector OCTETS (from START to END) to connection ID."
+  (let* ((end (or end (length octets)))
+         (n (- end start))
+         (v (if (and (%bytes-p octets) (= start 0))
+                octets
+                (let ((b (%make-bytes n)))
+                  (dotimes (i n b) (%set-bytes-ref b i (aref octets (+ start i))))))))
+    (unless (= 0 (%c-call "clysm_write_all" "i(ipl)" id (%c-data v) n))
+      (error 'simple-error :format-control "cannot write to the connection ~D (error ~D)"
+                           :format-arguments (list id (%c-call "clysm_errno" "i()"))))
+    octets))
+
+(defun %tcp-read (id buffer &key (start 0) end)
+  "Read available octets from connection ID into BUFFER (blocking until at
+least one arrives); returns the index after the last octet stored, which is
+START at end of file."
+  (let* ((end (or end (length buffer)))
+         (n (- end start))
+         (direct (and (%bytes-p buffer) (= start 0)))
+         (v (if direct buffer (%make-bytes n)))
+         (k (%c-call "clysm_read" "l(ipl)" id (%c-data v) n)))
+    (when (< k 0)
+      (error 'simple-error :format-control "cannot read from the connection ~D (error ~D)"
+                           :format-arguments (list id (%c-call "clysm_errno" "i()"))))
+    (unless direct
+      (dotimes (i k) (setf (aref buffer (+ start i)) (%bytes-ref v i))))
+    (+ start k)))
+
+(defun %tcp-available-p (id)
+  "True when a read of connection ID would not wait."
+  (= 1 (%c-call "clysm_readable" "i(i)" id)))
+
+(defun %tcp-listen (host port)
+  "Listen for TCP connections on HOST (a string, or NIL for all interfaces)
+and PORT (0 for any free port); returns the server id and the port."
+  (let* ((out (%c-int32-array '(0)))
+         (fd (if host
+                 (%with-c-string (c (string host)) (%c-call "clysm_tcp_listen" "i(pip)" c port (%c-data out)))
+                 (%c-call "clysm_tcp_listen" "i(pip)" 0 port (%c-data out)))))
+    (when (< fd 0)
+      (error 'simple-error :format-control "cannot listen on ~A:~D: ~A"
+                           :format-arguments (list (or host "*") port (%net-error))))
+    (values fd (%c-int32-ref out 0))))
+
+(defun %tcp-accept (server)
+  "Wait for a connection to the server SERVER; returns a connection id."
+  (let ((fd (%c-call "clysm_tcp_accept" "i(i)" server)))
+    (when (< fd 0) (error "cannot accept a connection: ~A" (%net-error)))
+    fd))
+
+(defun %tcp-data-seq ()
+  "A number that changes when data arrives on any connection."
+  0)
+
+(defun %tcp-close-server (server) (%c-call "close" "i(i)" server) t)
+(defun %tcp-close (id) (%c-call "close" "i(i)" id) t)
+
+;;; (a native program has them from its start: they are where it runs)
+(%init-host-features)
 
 )

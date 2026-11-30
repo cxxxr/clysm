@@ -177,3 +177,13 @@
   (clysm-add-source-file s '("backend") "clysm"
                          (merge-pathnames "swank/clysm.lisp" *clysm-contrib-directory*)
                          :before "gray"))
+
+;;; CFFI: the backend of a native program (contrib/cffi/cffi-clysm.lisp,
+;;; docs/NATIVE.md), after sys-utils as the backends of the other
+;;; implementations are; it is also loaded into the WebAssembly image that
+;;; builds the program (`clysm build --target native`)
+(define-clysm-fixup "cffi" (s)
+  (when (member :clysm-native *features*)
+    (clysm-add-source-file s '("src") "cffi-clysm"
+                           (merge-pathnames "cffi/cffi-clysm.lisp" *clysm-contrib-directory*)
+                           :before "utils")))

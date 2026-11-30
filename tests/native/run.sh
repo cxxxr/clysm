@@ -1,0 +1,31 @@
+#!/bin/sh
+# The programs of tests/native, built with `clysm build --target native`
+# (docs/NATIVE.md) and run: each prints what its NAME.expected has.  The
+# line ";;; build: ARGS" of a file gives the arguments of the build (before
+# the file itself); a file with the line ";;; network" needs the network and
+# runs only with CLYSM_TEST_NETWORK=1.
+#   tests/native/run.sh [FILE...]
+cd "$(dirname "$0")/../.." || exit 1
+mkdir -p build/tests-native
+pass=0; fail=0; failed=""
+for f in ${@:-tests/native/*.lisp}; do
+  name=$(basename "$f" .lisp)
+  if grep -qx ';;; network' "$f" && [ "$CLYSM_TEST_NETWORK" != 1 ]; then
+    echo "(skipped $name: CLYSM_TEST_NETWORK=1 runs it)"; continue
+  fi
+  args=$(sed -n 's/^;;; build: //p' "$f" | head -1)
+  out=build/tests-native/$name
+  rm -f "$out" "$out.out"
+  # (ARGS is split into words: a form in it has no spaces of its own)
+  # shellcheck disable=SC2086
+  if bin/clysm build --target native $args -o "$out" "$f" > "$out.log" 2>&1 \
+     && timeout 60 "$out" > "$out.out" 2> "$out.err" \
+     && cmp -s "tests/native/$name.expected" "$out.out"; then
+    pass=$((pass + 1))
+  else
+    echo "FAIL $name"; tail -5 "$out.log"; [ -f "$out.out" ] && diff "tests/native/$name.expected" "$out.out" | head -20
+    fail=$((fail + 1)); failed="$failed $name"
+  fi
+done
+echo "native programs: passed: $pass  failed: $fail"
+[ $fail -eq 0 ]

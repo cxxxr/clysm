@@ -902,8 +902,7 @@ namestrings a backslash is a slash, \"C:\" is the device \"C\", and
   (let ((p (ignore-errors (js:global "process"))))
     (and (js:js-value-p p) p)))
 
-#-clysm-native
-(defun %init-host-features ()
+(defun #-clysm-native %init-host-features #+clysm-native %js-init-host-features ()
   "Add the host operating system to *FEATURES* (CLHS 24.1.2.1.1)."
   (let* ((process (%node-process))
          (platform (and process (ignore-errors (js:get process "platform")))))
@@ -916,6 +915,16 @@ namestrings a backslash is a slash, \"C:\" is the device \"C\", and
                        ((string= platform "win32") '(:windows :win32))
                        (t '(:unix))))
         (pushnew f *features*)))))
+
+(defun #-clysm-native %host-processor #+clysm-native %js-host-processor ()
+  "The processor of the host, a keyword of trivial-features (:X86-64, :ARM64...)."
+  (let* ((process (%node-process))
+         (arch (and process (ignore-errors (js:get process "arch")))))
+    (cond ((equal arch "x64") :x86-64)
+          ((equal arch "arm64") :arm64)
+          ((equal arch "ia32") :x86)
+          ((equal arch "arm") :arm)
+          (t :wasm32))))
 
 (defun #-clysm-native %getenv #+clysm-native %js-getenv (name)
   "The value of the host environment variable NAME, or NIL."
@@ -974,10 +983,12 @@ when VALUE is NIL."
 ;;; TCP connections (Node.js host; synchronous, see host/run.mjs)
 ;;; ------------------------------------------------------------
 
+#-clysm-native
 (defun %host-net ()
   (let ((n (ignore-errors (js:global "__clysm_net"))))
     (if (js:js-value-p n) n (error "TCP connections are not available on this host"))))
 
+#-clysm-native
 (defun %tcp-connect (host port)
   "Open a TCP connection to HOST (a string) and PORT; returns a connection id."
   (handler-case (if (%can-wait-p)
@@ -986,6 +997,7 @@ when VALUE is NIL."
     (error (e) (error 'simple-error :format-control "cannot connect to ~A:~D: ~A"
                                     :format-arguments (list host port e)))))
 
+#-clysm-native
 (defun %tcp-write (id octets &key (start 0) end)
   "Write the octets of the vector OCTETS (from START to END) to connection ID."
   (let* ((end (or end (length octets)))
@@ -995,6 +1007,7 @@ when VALUE is NIL."
     (js:call (%host-net) "write" id s)
     octets))
 
+#-clysm-native
 (defun %tcp-read (id buffer &key (start 0) end)
   "Read available octets from connection ID into BUFFER (blocking until at
 least one arrives); returns the index after the last octet stored, which is
@@ -1009,16 +1022,19 @@ START at end of file."
       (setf (aref buffer (+ start i)) (char-code (char s i))))
     (+ start n)))
 
+#-clysm-native
 (defun %tcp-available-p (id)
   "True when a read of connection ID would not wait."
   (js:call (%host-net) "available" id))
 
+#-clysm-native
 (defun %local-connect (path)
   "Open a connection to the Unix domain socket PATH; returns a connection id."
   (handler-case (js:call (%host-net) "connect" (namestring path) nil)
     (error (e) (error 'simple-error :format-control "cannot connect to ~A: ~A"
                                     :format-arguments (list path e)))))
 
+#-clysm-native
 (defun %tcp-listen (host port)
   "Listen for TCP connections on HOST (a string, or NIL for all interfaces)
 and PORT (0 for any free port); returns the server id and the port."
@@ -1028,21 +1044,25 @@ and PORT (0 for any free port); returns the server id and the port."
     (let ((space (position #\Space reply)))
       (values (parse-integer reply :end space) (parse-integer reply :start (1+ space))))))
 
+#-clysm-native
 (defun %tcp-accept (server)
   "Wait for a connection to the server SERVER; returns a connection id."
   (if (%can-wait-p)
       (%await-promise (js:call (%host-net) "acceptAsync" server) :connection)
       (js:call (%host-net) "accept" server)))
 
+#-clysm-native
 (defun %tcp-data-seq ()
   "A number that changes when data arrives on any connection (without a
 call of the host's main thread)."
   (js:call (%host-net) "dataSeq"))
 
+#-clysm-native
 (defun %tcp-close-server (server)
   (js:call (%host-net) "closeServer" server)
   t)
 
+#-clysm-native
 (defun %tcp-close (id)
   (js:call (%host-net) "close" id)
   t)

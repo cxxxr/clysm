@@ -8,9 +8,29 @@ programs built ahead of time: the REPL, compiling in the running image
 day development stays on the WebAssembly version.
 
 ```
+bin/clysm build --target native [--system NAME]... [--eval FORM]... -o app [FILE...]
+```
+
+builds the program as `clysm build` does (the systems loaded into the REPL
+image, compiled with the runtime into one module, `app.wasm`), then
+translates it into the executable `app`.  The same two steps from SBCL:
+
+```
 sbcl --script tools/build.lisp --native app.wasm app.lisp   # :clysm-native in *features*
 native/build.sh app.wasm app                                # → ./app
 ```
+
+With `--target native`, `:clysm-native` is in the features of the program,
+of the runtime compiled into it, and of the image while it loads the
+systems (which so choose the same code); the image's ASDF keeps the fasls
+of those systems in a cache of their own (`…-native`), and trivial-features
+gives the platform's features (`:x86-64` or `:arm64`, `:64-bit`, `:linux` or
+`:darwin`), which the program has too from its start.  Code that the image
+compiles for itself meanwhile (the systems' files as ASDF loads them) calls
+no C: a C call there does nothing and returns 0 (NIL for `v`), as
+`(sys::%c-op "native" "i()")` does.  What a system does with C when it is
+loaded (cl+ssl allocates foreign strings, programs open libraries), the
+program does again when it starts: it runs its toplevel forms itself.
 
 `native/build.sh` takes `-O LEVEL` (`-O2` by default; `-O0` builds much
 faster), `-j JOBS`, and `-k` to keep the C files (in `app.c/`).  `CC` and
@@ -122,17 +142,45 @@ the variadic arguments.  Each becomes an import of the module `c` (`cptr`,
 a direct call.  `(%c-op "data" "p(o)" octets)` is the address of the
 elements of an octet vector.
 
+### CFFI
+
+`contrib/cffi/cffi-clysm.lisp` is CFFI's backend (cffi-sys), added to
+Quicklisp's CFFI by `contrib/fixups.lisp` when the program is native, so that
+libraries written with CFFI (cl-sdl2, cl+ssl, the platform layer of clairn
+written for SBCL) work unchanged.
+
+- Pointers are integers, as in CFFI's backend for Allegro.
+- A foreign function is found with `dlsym(RTLD_DEFAULT, name)` when a call
+  is first made at each place (the address kept in a `load-time-value`
+  cell), and called through its address: CFFI's types are known when the
+  call is compiled, so each call is a C call of its signature.
+  `load-foreign-library` is `dlopen` with `RTLD_GLOBAL`.
+- A callback (`defcallback`) is a C function that the translator writes for
+  its signature (`sys::%c-callback`, an import of the module `cb`): it puts
+  its arguments in a frame of 8 octets each and calls the Lisp function
+  registered for its address.  No libffi is needed (the first plan used
+  it): every signature that CFFI calls or calls back with is known when the
+  program is compiled.
+- `with-pointer-to-vector-data` gives the address of the elements of a
+  specialized vector: objects do not move.
+
+Structures by value (cffi-libffi) are not there.
+
 ## Tests
 
 `NATIVE_C=1 tools/run-tests.sh` (`make test-native`) builds every case of
 `tests/cases` natively (at `-O0`, `NATIVE_C_OPT` to change it) and compares
 the output with SBCL's.  The cases of JavaScript are listed in
 `tests/native-skip.txt`; all the other 150 cases give SBCL's output on
-Linux x86-64.  `.github/workflows/native.yml` runs them on Linux and macOS,
-each on three runners (`NATIVE_SHARD=I/3`: every case is a whole program
-translated and compiled, 70 minutes on one runner of four cores).  `SHAKE=1`
-would make the programs much smaller, but three cases need what shaking
-leaves out (functions reached by `eval` or by name), on WebAssembly too.
+Linux x86-64.  Then `tests/native/run.sh` builds the programs of
+`tests/native` with `clysm build --target native` (CFFI from Quicklisp) and
+compares their output with their `.expected` files.
+`.github/workflows/native.yml` runs them on Linux and macOS, the cases on
+three runners of each (`NATIVE_SHARD=I/3`: every case is a whole program
+translated and compiled, 70 minutes on one runner of four cores), the
+programs of `tests/native` on the first.  `SHAKE=1` would make the programs
+much smaller, but three cases need what shaking leaves out (functions
+reached by `eval` or by name), on WebAssembly too.
 
 ## Build times
 

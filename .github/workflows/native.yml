@@ -30,7 +30,16 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: ./.github/actions/sbcl
+      # (CFFI and the libraries it needs, for tests/native)
+      - name: Quicklisp
+        run: |
+          curl -sfLO https://beta.quicklisp.org/quicklisp.lisp
+          sbcl --non-interactive --load quicklisp.lisp \
+            --eval '(quicklisp-quickstart:install)' --eval '(ql:quickload (list :cffi :cl+ssl))' > /dev/null
       # (timeout and nproc, and a bash with `wait -n`, which tools/run-tests.sh uses)
       - name: GNU coreutils and bash
         if: runner.os == 'macOS'
@@ -45,6 +54,9 @@ jobs:
           build/hello
       - name: Run
         run: NATIVE_C=1 NATIVE_SHARD=${{ matrix.shard }}/3 tools/run-tests.sh
+      - name: Programs of tests/native
+        if: matrix.shard == 1
+        run: CLYSM_TEST_NETWORK=1 tests/native/run.sh
       - name: Show the differences
         if: failure()
         run: |

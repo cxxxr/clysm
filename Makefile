@@ -12,9 +12,12 @@ repl: all
 test:
 	tools/run-tests.sh
 
-# the cases of tests/cases built as native executables (docs/NATIVE.md)
+# the cases of tests/cases built as native executables (docs/NATIVE.md),
+# then the native programs of tests/native (CFFI: Quicklisp's, from
+# ~/quicklisp)
 test-native:
 	NATIVE_C=1 tools/run-tests.sh
+	tests/native/run.sh
 
 # load a small system with the bundled ASDF (third_party/asdf)
 # install Quicklisp from scratch into build/quicklisp-test and load libraries

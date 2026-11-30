@@ -1,3 +1,4 @@
+#define _GNU_SOURCE   /* (RTLD_DEFAULT) */
 /* posix.c — the functions of the operating system that runtime/native.lisp
  * calls (with SYS::%C-CALL), where a call of libc itself would need the
  * layout of a structure of the system (stat, dirent) or several calls */
@@ -121,3 +122,21 @@ int32_t clysm_random_seed(void) {
 }
 
 int32_t clysm_errno(void) { return errno; }
+
+/* foreign libraries (CFFI: contrib/cffi/cffi-clysm.lisp) */
+#include <dlfcn.h>
+void *clysm_dlopen(const char *path) { return dlopen(path, RTLD_NOW | RTLD_GLOBAL); }
+int32_t clysm_dlclose(void *handle) { return dlclose(handle); }
+void *clysm_dlsym(const char *name) { return dlsym(RTLD_DEFAULT, name); }
+const char *clysm_dlerror(void) { const char *e = dlerror(); return e ? e : ""; }
+
+/* the processor, as trivial-features names it */
+const char *clysm_processor(void) {
+#if defined(__x86_64__)
+  return "x86-64";
+#elif defined(__aarch64__)
+  return "arm64";
+#else
+  return "unknown";
+#endif
+}

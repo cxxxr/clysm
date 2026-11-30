@@ -17,7 +17,7 @@
 #                                         (tools/wasm-opt.mjs): a tenth less of a shaken library
 #                                         when it is compressed; it needs the npm package binaryen
 #                                         where the project's packages are, or CLYSM_WASM_OPT_BIN
-#   clysm build [--system NAME]... [--asd FILE.asd]... [--load FILE]... [--asdf] [--shake] [--eval FORM]... [--main FUNCTION [--image]] [-o OUT.wasm] [FILE...]
+#   clysm build [--system NAME]... [--asd FILE.asd]... [--load FILE]... [--asdf] [--shake] [--eval FORM]... [--main FUNCTION [--image]] [--target native] [-o OUT.wasm] [FILE...]
 #                                         build an application into ONE module with the runtime:
 #                                         the ASDF systems NAME (found as (require :asdf) and
 #                                         Quicklisp find them, or defined by FILE.asd) with the
@@ -33,6 +33,8 @@
 #                                         the heap after the toplevel forms ran is saved in
 #                                         OUT.img, and `clysm exec OUT.wasm` starts from it
 #                                         (see docs/INTERNALS.md, "Applications in one module")
+#                                         --target native: OUT is an executable that runs without
+#                                         Node.js (C compiled with cc; docs/NATIVE.md)
 #   clysm run FILE... [-- ARGS]           compile and run on Node.js
 #   clysm repl [--interp] [--no-userinit] start the REPL (runs in Wasm; each form is compiled
 #                                         to a new Wasm module, or interpreted with --interp);
@@ -169,13 +171,30 @@ case "$cmd" in
   build)  img="$(repl_image)"; heap_image "$img"
           # --image: the heap of the program after its toplevel forms ran is
           # saved next to the module (OUT.img), and `clysm exec` starts from it
-          out="a.wasm"; image=""; shaken=""; prev=""
+          out="a.wasm"; image=""; shaken=""; native=""; prev=""
           for a in "$@"; do
             [ "$prev" = "-o" ] && out="$a"
             [ "$a" = "--image" ] && image=1
             [ "$a" = "--shake" ] && shaken=1
+            [ "$prev" = "--target" ] && [ "$a" = native ] && native=1
             prev="$a"
           done
+          # --target native: the module (OUT.wasm) made into the executable OUT
+          if [ -n "$native" ]; then
+            [ -z "$image" ] || { echo "clysm build: --image is not for a native program" >&2; exit 1; }
+            [ "$out" = "a.wasm" ] && out="a.out"
+            prev=""; seen=""
+            for a in "$@"; do
+              shift
+              if [ "$prev" = "-o" ]; then set -- "$@" "$out.wasm"; seen=1; else set -- "$@" "$a"; fi
+              prev="$a"
+            done
+            [ -n "$seen" ] || set -- "$@" -o "$out.wasm"
+            "$NODE" $NURSERY "$ROOT/host/run.mjs" "$img" "$ROOT/tools/static-build.lisp" "$@" || exit 1
+            "$ROOT/native/build.sh" "$out.wasm" "$out" || exit 1
+            echo "; wrote $out" >&2
+            exit 0
+          fi
           # (a shaken module has no loader of heap images of its own)
           [ -z "$image" ] || [ -z "$shaken" ] || { echo "clysm build: --image is not for a program built with --shake" >&2; exit 1; }
           [ -n "$image" ] || exec "$NODE" $NURSERY "$ROOT/host/run.mjs" "$img" "$ROOT/tools/static-build.lisp" "$@"

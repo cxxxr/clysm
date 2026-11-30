@@ -1,0 +1,23 @@
+;;; TCP sockets in a native program (tests/native/run.sh): a server of this
+;;; process and a connection to it, in one thread (the connection is made
+;;; before it is accepted)
+;;; build: --eval (sockets-test::main)
+(defpackage :sockets-test (:use :cl))
+(in-package :sockets-test)
+
+(defun main ()
+  (let* ((server (sys::open-tcp-server "127.0.0.1" 0))
+         (port (sys::tcp-server-port server))
+         (client (sys::open-tcp-stream "127.0.0.1" port))
+         (peer (sys::accept-tcp-stream server)))
+    (print (plusp port))
+    (write-sequence (map '(vector (unsigned-byte 8)) #'char-code "ping") client)
+    (finish-output client)
+    (print (map 'string #'code-char (loop repeat 4 collect (read-byte peer))))
+    (write-sequence (make-array 3 :element-type '(unsigned-byte 8) :initial-contents '(1 2 3)) peer)
+    (finish-output peer)
+    (close peer)
+    (print (loop for b = (read-byte client nil :eof) until (eq b :eof) collect b))
+    (close client)
+    (sys::close-tcp-server server)
+    (terpri)))

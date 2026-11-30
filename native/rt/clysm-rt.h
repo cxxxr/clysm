@@ -62,6 +62,7 @@ RT_NORETURN void rt_cast_fail(R v);
 void rt_missing_import(const char *name);
 void rt_host_error(u32 import);        /* made by the translation */
 const char *rt_import_name(u32 import);
+void rt_lisp_callback(u64 f, u64 frame);  /* made by the translation */
 
 /* objects */
 #define RT_TID(v) (*(u32 *)(v))
