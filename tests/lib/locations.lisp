@@ -8,3 +8,4 @@
 (js:export "starts" (lambda () *starts*))
 (js:export "location" (lambda () (js:library-location)))
 (js:export "value" (lambda () 7))
+(js:export "module" (lambda () (js:library-module)))

@@ -163,7 +163,8 @@ function instantiate(module, options, debug = null) {
   const exportsObject = {};
   // what the library says of itself (JS:EXPORT, JS:DEFINE-CLASS, JS:DECLARE-TYPES,
   // JS:LIBRARY-OPTIONS), and the classes its modules made before it was loaded
-  const library = { exports: {}, declarations: [], classes: {}, options: {}, made: options.classes ?? {},
+  // (module: what another thread loads the library with, JS:LIBRARY-MODULE)
+  const library = { module, exports: {}, declarations: [], classes: {}, options: {}, made: options.classes ?? {},
                     location: options.location ?? null, entryContexts: options.entryContexts ?? Object.create(null) };
   const saved = globalThis.__clysm_exports, savedLibrary = globalThis.__clysm_library;
   globalThis.__clysm_exports = exportsObject;
@@ -236,5 +237,8 @@ export function loadSync(source, { compiled, ...options } = {}) {
       : source;
     module = new WebAssembly.Module(bytes);
   }
-  return instantiate(module, withLocation(source, options), debugFileOf(source));
+  // (a module given compiled: its names are beside the file its location names)
+  const named = module === source && typeof options.location === 'string' && options.location.startsWith('file:')
+    ? new URL(options.location) : source;
+  return instantiate(module, withLocation(source, options), debugFileOf(named));
 }

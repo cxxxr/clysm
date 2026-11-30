@@ -78,7 +78,8 @@ export function loadSync(source, options = {}) {
   const instance = new WebAssembly.Instance(module, imports);
   state.instance = instance;
   const exportsObject = {};
-  const library = { exports: {}, declarations: [], classes: {}, options: {}, made: options.classes ?? {},
+  // (module: what another thread loads the library with, JS:LIBRARY-MODULE)
+  const library = { module, exports: {}, declarations: [], classes: {}, options: {}, made: options.classes ?? {},
                     location: options.location ?? null, entryContexts: options.entryContexts ?? Object.create(null) };
   const saved = globalThis.__clysm_exports, savedLibrary = globalThis.__clysm_library;
   globalThis.__clysm_exports = exportsObject;

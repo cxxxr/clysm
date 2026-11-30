@@ -13,7 +13,7 @@
            "MODULE" "REQUIRE" "IMPORT" "TO-OCTETS" "FROM-OCTETS"
            "THROW" "DEFINE-CLASS" "DECLARE-TYPES" "REEXPORT" "LIBRARY-OPTIONS"
            "GET-RAW" "CALL-RAW" "FUNCALL-RAW" "RAW-FUNCTION" "AWAIT-RAW" "JS-ERROR-THROWN"
-           "LIBRARY-LOCATION" "ENTRYPOINT" "ENTRY-CONTEXT"))
+           "LIBRARY-LOCATION" "LIBRARY-MODULE" "ENTRYPOINT" "ENTRY-CONTEXT"))
 
 (defun js:js-value-p (x) (%foreignp x))
 
@@ -661,6 +661,17 @@ bytes or a module (an embedded library) and no `location` with them.  What
 ships beside the module is found from it."
   (let ((location (js:get (%js-library) "location")))
     (and (stringp location) location)))
+
+(defun js:library-module ()
+  "The WebAssembly.Module the library was instantiated from (a JavaScript
+value), compiled once: a worker thread loads the same library with it, without
+reading or compiling the module again, when it is posted to the thread and set
+before the library is first used:
+  globalThis[Symbol.for('clysm.library-modules')][NAME] = { module, location }
+\(NAME: the library's name, of NAME.wasm; a lazy library, NAME.library.mjs,
+reads it).  LOCATION, JS:LIBRARY-LOCATION of the loading thread, stands for
+the module's file there."
+  (js:get-raw (%js-library) "module"))
 
 (defun %js-entry-expression (value)
   (cond ((consp value) (map 'vector #'%js-entry-expression value))

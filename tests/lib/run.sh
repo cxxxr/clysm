@@ -258,7 +258,7 @@ section_locations() {
   # generated loaders find the module in a relocated package or a bundle's assets
   bin/clysm library --shake tests/lib/locations.lisp -o build/lib-locations/locations.wasm > "$log" 2>&1 \
     || { cat "$log"; exit 1; }
-  for mode in first second missing override; do
+  for mode in first second missing override worker; do
     node tests/lib/locations.mjs build/lib-locations "$mode" || exit 1
   done
 }

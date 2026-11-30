@@ -2260,6 +2260,15 @@ JavaScript written for it (`tests/lib/package.lisp`):
   `useLibrary` still overrides the source and loader options. With no
   locations, the existing sibling-Wasm default is unchanged. Eager libraries
   resolve once during import, and `create()` uses that same file.
+- `JS:LIBRARY-MODULE` is the `WebAssembly.Module` the library was
+  instantiated from. Posted to a worker thread (`workerData` or a message),
+  it loads the same lazy library there without reading or compiling the
+  Wasm again: the worker sets
+  `globalThis[Symbol.for('clysm.library-modules')][NAME] = { module, location }`
+  (NAME of `NAME.wasm`; `location`, the loading thread's
+  `JS:LIBRARY-LOCATION`, stands for the file) before the library is first
+  used, and `NAME.library.mjs` loads it with that module. `useLibrary`
+  overrides it.
 - `JS:REEXPORT` describes a public entry made from named exports of other
   modules, without adding runtime exports or handwritten JavaScript:
   `(js:reexport '("firstPlace") :from "./places.js" :entry "public")`.
