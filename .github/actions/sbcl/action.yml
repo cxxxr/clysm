@@ -31,7 +31,7 @@ runs:
             curl -sfL --retry 5 --retry-all-errors --retry-delay 5 -o sbcl.tar.bz2 "https://downloads.sourceforge.net/project/sbcl/sbcl/$VERSION/sbcl-$VERSION-source.tar.bz2"
             tar xjf sbcl.tar.bz2
             cd "sbcl-$VERSION"
-            sh make.sh --prefix="$PREFIX" --xc-host="$(brew --prefix)/bin/sbcl --non-interactive --no-sysinit --no-userinit" > "$RUNNER_TEMP/sbcl-build.log" 2>&1 \
+            sh make.sh --prefix="$PREFIX" --xc-host="$(brew --prefix)/bin/sbcl --no-sysinit --no-userinit --disable-debugger" > "$RUNNER_TEMP/sbcl-build.log" 2>&1 \
               || { tail -40 "$RUNNER_TEMP/sbcl-build.log"; exit 1; }
             sh install.sh > /dev/null
             brew uninstall --ignore-dependencies sbcl > /dev/null
