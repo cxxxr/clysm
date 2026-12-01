@@ -112,12 +112,14 @@ extern u8 *rt_cards;
 extern u64 rt_ncards;
 extern R rt_heap_base;
 extern u64 *rt_markbits;
+/* (O is an object of the heap: every object is) */
 static inline int rt_old_p(R o) {
   u64 off = o - rt_heap_base;
-  return off < (rt_ncards << 9) && ((rt_markbits[off >> 10] >> ((off >> 4) & 63)) & 1);
+  return (rt_markbits[off >> 10] >> ((off >> 4) & 63)) & 1;
 }
-static inline void rt_wb(R o, const void *p) {
-  if (RT_UNLIKELY(rt_old_p(o))) rt_cards[((R)p - rt_heap_base) >> 9] = 1;
+/* (V: the reference stored; an i31 or null needs no card) */
+static inline void rt_wb(R o, const void *p, R v) {
+  if (v && !(v & 1) && RT_UNLIKELY(rt_old_p(o))) rt_cards[((R)p - rt_heap_base) >> 9] = 1;
 }
 static inline void rt_wb_range(R o, const void *p, u64 n) {
   if (!n || !rt_old_p(o)) return;

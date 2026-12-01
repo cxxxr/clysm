@@ -697,7 +697,7 @@ address of that function."
                 (place (format nil "RT_FLD(~A, ~A, ~D)" (storage-ctype st) o (field-offset ti fi))))
            (emit "~A" (store-code st place v))
            ;; (the write barrier of the collector's generations)
-           (when (eq (vclass st) :r) (emit "rt_wb(~A, &~A);" o place))))
+           (when (eq (vclass st) :r) (emit "rt_wb(~A, &~A, ~A);" o place v))))
        nil)
       ;; arrays
       ((:array.new :array.new_default)
@@ -742,8 +742,8 @@ address of that function."
       (:array.set
        (let* ((ti (first a)) (st (array-storage ti)) (v (pop-val)) (i (pop-val)) (arr (pop-val)))
          (let ((place (format nil "RT_AELT(~A, ~A, ~A)" (storage-ctype st) arr i)))
-           (emit "RT_ACHECK(~A, ~A); ~A~:[~;~:* rt_wb(~A, &~A);~]" arr i (store-code st place v)
-                 (and (eq (vclass st) :r) arr) place)))
+           (emit "RT_ACHECK(~A, ~A); ~A~:[~;~:* rt_wb(~A, &~A, ~A);~]" arr i (store-code st place v)
+                 (and (eq (vclass st) :r) arr) place v)))
        nil)
       (:array.len (let ((arr (pop-val))) (emit "~A = RT_ALEN(~A);" (push-val :i) arr)) nil)
       (:array.fill
