@@ -102,16 +102,25 @@ does not move objects (so a C function can be given the address of an octet
 vector).  The heap is a reservation of 64 GB in blocks of 64 KB, with size
 classes up to 32 KB and runs of blocks for larger objects.  Roots (globals,
 the stack, registered ranges) are scanned conservatively, objects precisely
-from the layout of their types.  Allocation is inline in the generated
-code (`rt_alloc_nz` in `native/rt/clysm-rt.h`): a free list or a bump
-pointer for each size class; `struct.new`, `array.new` and
-`array.new_fixed` write every field, so their cells are not zeroed.  Marking
-counts the live cells of each block, and the sweep frees a block with none
-without looking at its cells; a block is not zeroed when it is reused, its
-cells past the bump pointer not being objects.  A collection starts when the heap has
-grown by max(64 MB, the live size) (`CLYSM_GC_MB`; `CLYSM_GC_VERBOSE=1`
-reports them).  Boehm's collector was not used to keep the runtime without
-dependencies.
+from the layout of their types.  Boehm's collector was not used to keep the
+runtime without dependencies.
+
+- Allocation is inline in the generated code (`rt_alloc_nz` in
+  `native/rt/clysm-rt.h`): a bump pointer through a run of free cells of the
+  size class.  `struct.new`, `array.new` and `array.new_fixed` write every
+  field, so their cells are not zeroed, nor is a block reused.
+- Generations by sticky mark bits: the mark bits (a bitmap beside the heap)
+  stay set after a collection, so a marked object is old.  A minor
+  collection, after each 64 MB of allocation (`CLYSM_NURSERY_MB`), marks
+  from the roots and from the old objects on the cards (512 octets) written
+  since the last one, and does not trace old objects again.  The write
+  barrier (`rt_wb`: `struct.set`, `array.set`, `array.fill` and
+  `array.copy` of references) marks the card when the object written is
+  old.  A major collection, when the old objects have grown by max(64 MB
+  (`CLYSM_GC_MB`), the live size of the last one), clears the bits first.
+- Sweeping is lazy: a collection only sorts the blocks (free, full, or with
+  free cells); the free cells of a block are found from its mark bits when
+  its class needs cells.  `CLYSM_GC_VERBOSE=1` reports the collections.
 
 The program runs in a thread with a stack of 1 GB (`CLYSM_STACK_MB`).  A trap
 prints `;; runtime trap`; with `CLYSM_DEBUG_TRAP=1` it aborts, for a

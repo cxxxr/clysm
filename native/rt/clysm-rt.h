@@ -81,11 +81,11 @@ void rt_lisp_callback(u64 f, u64 frame);  /* made by the translation */
 R rt_alloc(u32 tid, u64 size);           /* zeroed */
 R rt_alloc_array(u32 tid, u32 n, u32 esize);
 
-/* The allocation fast path (native/rt/gc.c has the rest).  RT_ALLOC_NZ is an
- * object whose fields the caller then all writes before it allocates again
+/* The allocation fast path (native/rt/gc.c has the rest): a bump pointer
+ * through a run of free cells of the size class.  RT_ALLOC_NZ is an object
+ * whose fields the caller then all writes before it allocates again
  * (struct.new, array.new, array.new_fixed): its cell is not zeroed. */
 #define RT_MAX_SMALL 32768
-extern R rt_freelist[];
 extern char *rt_bump[], *rt_bump_end[];
 extern i64 rt_alloc_left;
 extern u8 rt_cls_of[];
@@ -95,21 +95,34 @@ static inline R rt_alloc_nz(u32 tid, u64 size) {
   if (RT_LIKELY(size <= RT_MAX_SMALL)) {
     u32 c = rt_cls_of[(size + 7) >> 3];
     i64 cs = rt_cls_size[c];
-    if (RT_LIKELY(rt_alloc_left >= cs)) {
-      char *p = (char *)rt_freelist[c];
-      if (RT_LIKELY(p != 0)) {
-        rt_freelist[c] = *(R *)(p + 8);
-      } else {
-        p = rt_bump[c];
-        if (RT_UNLIKELY(p >= rt_bump_end[c])) return rt_alloc_slow(tid, size);
-        rt_bump[c] = p + cs;
-      }
+    char *p = rt_bump[c];
+    if (RT_LIKELY(rt_alloc_left >= cs && p < rt_bump_end[c])) {
+      rt_bump[c] = p + cs;
       rt_alloc_left -= cs;
       *(u32 *)p = tid;
       return (R)p;
     }
   }
   return rt_alloc_slow(tid, size);
+}
+/* The write barrier: a reference stored into an old object O (one marked
+ * by the last collection) marks the card of the place P (native/rt/gc.c:
+ * an old object's references to young ones). */
+extern u8 *rt_cards;
+extern u64 rt_ncards;
+extern R rt_heap_base;
+extern u64 *rt_markbits;
+static inline int rt_old_p(R o) {
+  u64 off = o - rt_heap_base;
+  return off < (rt_ncards << 9) && ((rt_markbits[off >> 10] >> ((off >> 4) & 63)) & 1);
+}
+static inline void rt_wb(R o, const void *p) {
+  if (RT_UNLIKELY(rt_old_p(o))) rt_cards[((R)p - rt_heap_base) >> 9] = 1;
+}
+static inline void rt_wb_range(R o, const void *p, u64 n) {
+  if (!n || !rt_old_p(o)) return;
+  u64 c0 = ((R)p - rt_heap_base) >> 9, c1 = ((R)p + n - 1 - rt_heap_base) >> 9;
+  memset(rt_cards + c0, 1, c1 - c0 + 1);
 }
 /* zeroed, SIZE a constant mostly */
 static inline R rt_alloc_z(u32 tid, u64 size) {

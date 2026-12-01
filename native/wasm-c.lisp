@@ -693,8 +693,11 @@ address of that function."
        nil)
       (:struct.set
        (destructuring-bind (ti fi) a
-         (let* ((st (field-storage ti fi)) (v (pop-val)) (o (pop-val)))
-           (emit "~A" (store-code st (format nil "RT_FLD(~A, ~A, ~D)" (storage-ctype st) o (field-offset ti fi)) v))))
+         (let* ((st (field-storage ti fi)) (v (pop-val)) (o (pop-val))
+                (place (format nil "RT_FLD(~A, ~A, ~D)" (storage-ctype st) o (field-offset ti fi))))
+           (emit "~A" (store-code st place v))
+           ;; (the write barrier of the collector's generations)
+           (when (eq (vclass st) :r) (emit "rt_wb(~A, &~A);" o place))))
        nil)
       ;; arrays
       ((:array.new :array.new_default)
@@ -738,20 +741,26 @@ address of that function."
        nil)
       (:array.set
        (let* ((ti (first a)) (st (array-storage ti)) (v (pop-val)) (i (pop-val)) (arr (pop-val)))
-         (emit "RT_ACHECK(~A, ~A); ~A" arr i (store-code st (format nil "RT_AELT(~A, ~A, ~A)" (storage-ctype st) arr i) v)))
+         (let ((place (format nil "RT_AELT(~A, ~A, ~A)" (storage-ctype st) arr i)))
+           (emit "RT_ACHECK(~A, ~A); ~A~:[~;~:* rt_wb(~A, &~A);~]" arr i (store-code st place v)
+                 (and (eq (vclass st) :r) arr) place)))
        nil)
       (:array.len (let ((arr (pop-val))) (emit "~A = RT_ALEN(~A);" (push-val :i) arr)) nil)
       (:array.fill
        (let* ((ti (first a)) (st (array-storage ti)) (n (pop-val)) (v (pop-val)) (i (pop-val)) (arr (pop-val)))
          (emit "RT_ARANGE(~A, ~A, ~A); for (u32 i_ = 0; i_ < ~A; i_++) RT_AELT(~A, ~A, ~A + i_) = (~A)~A;"
-               arr i n n (storage-ctype st) arr i (storage-ctype st) v))
+               arr i n n (storage-ctype st) arr i (storage-ctype st) v)
+         (when (eq (vclass st) :r)
+           (emit "rt_wb_range(~A, &RT_AELT(R, ~A, ~A), (u64)~A * 8);" arr arr i n)))
        nil)
       (:array.copy
        (destructuring-bind (dt sti) a
          (declare (ignore sti))
          (let* ((st (array-storage dt)) (n (pop-val)) (si (pop-val)) (src (pop-val)) (di (pop-val)) (dst (pop-val)))
            (emit "RT_ARANGE(~A, ~A, ~A); RT_ARANGE(~A, ~A, ~A); memmove(&RT_AELT(~A, ~A, ~A), &RT_AELT(~A, ~A, ~A), (u64)~A * ~D);"
-                 dst di n src si n (storage-ctype st) dst di (storage-ctype st) src si n (storage-size st))))
+                 dst di n src si n (storage-ctype st) dst di (storage-ctype st) src si n (storage-size st))
+           (when (eq (vclass st) :r)
+             (emit "rt_wb_range(~A, &RT_AELT(R, ~A, ~A), (u64)~A * 8);" dst dst di n))))
        nil)
       ;; tables, memory
       (:table.get (let ((i (pop-val))) (emit "~A = rt_table_get(~A);" (push-val :r) i)) nil)
