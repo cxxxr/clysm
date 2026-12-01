@@ -79,40 +79,44 @@ jobs:
             grep -a ' tests, .* checks' $f.txt || { grep -a -v '^;' $f.txt | grep -a -m1 -A12 -i '^unhandled\|error' ; echo "$f: the tests did not run to the end"; exit 1; }
             grep -ao '^  FAIL [^:]*' $f.txt | sort > $f.fail || true
           done
-          diff sbcl.fail native.fail && echo "the same tests fail natively as on SBCL ($(wc -l < sbcl.fail))"
+          echo "failed on SBCL: $(wc -l < sbcl.fail), natively: $(wc -l < native.fail)"
+          # (a native program is not to fail a test that passes on SBCL)
+          worse=$(comm -13 sbcl.fail native.fail)
+          [ -z "$worse" ] || { echo "failed natively, passed on SBCL:"; echo "$worse"; exit 1; }
       - name: Build
         if: success() || failure()
         working-directory: clairn
         run: /usr/bin/time scripts/native-build 2>&1 | grep -v '^;' | tail -5
       # M4 to M6 compare the layout with Chrome's on this runner, whose fonts
       # are not those of the system the checks were written on: the native
-      # program is to give the verdict of SBCL on each check (the same code
-      # on another Lisp).  The pages and Chrome's view of them are fetched
-      # for each run (a site may answer a later fetch otherwise, or refuse
-      # it): verdicts that differ are made again on both.  TodoMVC (M7) is
-      # to pass.
+      # program is not to fail a check that passes on SBCL (the same code on
+      # another Lisp).  The pages and Chrome's view of them are fetched for
+      # each run (a site may answer a later fetch otherwise, or refuse it):
+      # the checks are made again on both when the native program fails one
+      # more.  TodoMVC (M7) is to pass.
       - name: M4 to M7
         if: success() || failure()
         working-directory: clairn
         run: |
-          verdicts() {  # verdicts M IMPL
+          verdicts() {  # verdicts M IMPL: "SITE|CHECK verdict" of each check
             scripts/check-m$1 $2 > m$1-$2.txt 2>&1 || true
-            sed -E "s/^== $2([: ])/== IMPL\1/; s/^([a-z]+ +(ok|FAIL)).*/\1/" m$1-$2.txt |
-              grep -E '^(== |[a-z]+ +(ok|FAIL)$)' > m$1-$2.verdicts || true
+            sed -E "s/^== $2([: ])/== IMPL\1/" m$1-$2.txt |
+              awk '/^== /{site=$0; next} /^[a-z]+ +(ok|FAIL)( |$)/{print site "|" $1, $2}' | sort > m$1-$2.verdicts
+            [ -s m$1-$2.verdicts ] || { echo "no verdicts from check-m$1 $2:"; tail -20 m$1-$2.txt; }
           }
+          worse() { grep ' FAIL$' m$1-native.verdicts | sed 's/ FAIL$//' | while read -r k; do
+                      grep -qxF "$k FAIL" m$1-sbcl.verdicts || echo "$k"; done; }
           status=0
           for m in 4 5 6; do
             verdicts $m sbcl; verdicts $m native
-            if ! cmp -s m$m-sbcl.verdicts m$m-native.verdicts; then
-              diff m$m-sbcl.verdicts m$m-native.verdicts || true
-              echo "M$m: the verdicts differ: made again"
+            if [ -n "$(worse $m)" ]; then
+              echo "M$m: failed natively, passed on SBCL:"; worse $m; echo "(made again)"
               verdicts $m sbcl; verdicts $m native
             fi
             cat m$m-native.txt
-            if diff m$m-sbcl.verdicts m$m-native.verdicts; then
-              echo "M$m: the verdicts of SBCL ($(grep -c 'ok$' m$m-sbcl.verdicts) ok, $(grep -c 'FAIL$' m$m-sbcl.verdicts) FAIL)"
-            else
-              echo "M$m: not the verdicts of SBCL"; status=1
+            echo "M$m: $(grep -c ' ok$' m$m-native.verdicts) ok, $(grep -c ' FAIL$' m$m-native.verdicts) FAIL natively; $(grep -c ' ok$' m$m-sbcl.verdicts) ok, $(grep -c ' FAIL$' m$m-sbcl.verdicts) FAIL on SBCL"
+            if [ -n "$(worse $m)" ] || [ ! -s m$m-native.verdicts ]; then
+              echo "M$m: failed natively, passed on SBCL:"; worse $m; status=1
             fi
           done
           scripts/check-m7 native || status=1

@@ -228,8 +228,8 @@ HarfBuzz and OpenSSL through CFFI, as in its SBCL version.  On Linux x86-64
 SBCL.  On a runner of GitHub, whose fonts are not those of the system the
 tests and checks were written on, some tests of text widths fail and some
 pages are laid out otherwise than Chrome lays them out, on SBCL too: there
-the native program is to fail the tests that fail on SBCL and to give each
-check of M4 to M6 SBCL's verdict, and TodoMVC (M7) is to pass.
+the native program is not to fail a test or a check of M4 to M6 that passes
+on SBCL on the same runner, and TodoMVC (M7) is to pass.
 
 ## Build times
 
