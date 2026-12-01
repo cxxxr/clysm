@@ -43,6 +43,10 @@ readme_names() {
 
 run ui ui/ui.lisp ui/command.lisp ui/sexp.lisp
 run pane ui/ui.lisp ui/command.lisp ui/present.lisp ui/pane.lisp ui/dialog.lisp ui/graphics.lisp ui/stream.lisp ui/sexp.lisp
+# the same tests with the framework as an ASDF system (ui/clysm-ui.asd)
+bin/clysm build --system clysm-ui/sexp tests/ui/pane.lisp -o build/tests/pane-asdf.wasm 2>&1 | grep -v '^;'
+bin/clysm exec build/tests/pane-asdf.wasm > build/tests/pane-asdf.out 2> build/tests/pane-asdf.err
+check pane asdf
 # the examples of the guide (docs/ui/guide), run on the S-expression backend
 python3 tools/ui-doc.py --examples build/tests/guide-examples.lisp >/dev/null
 run_files examples ui/ui.lisp ui/command.lisp ui/present.lisp ui/pane.lisp ui/dialog.lisp ui/graphics.lisp \
