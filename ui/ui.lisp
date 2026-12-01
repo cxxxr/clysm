@@ -110,7 +110,7 @@
    "*BACKEND*" "MAKE-ELEMENT-NODE" "MAKE-TEXT-NODE" "SET-NODE-TEXT" "SET-PROPERTY"
    "REMOVE-PROPERTY" "SET-LISTENER" "INSERT-NODE" "REMOVE-NODE" "REPLACE-NODE"
    "NODE-FOLLOWS-P" "REQUEST-FLUSH" "RESOLVE-CONTAINER"
-   "EVENT-GET" "EVENT-TARGET-GET" "STOP-EVENT" "NODE-CALL" "OVERLAY-CONTAINER"
+   "EVENT-GET" "EVENT-TARGET-GET" "STOP-EVENT" "NODE-CALL" "NODE-RECT" "OVERLAY-CONTAINER"
    "SET-GLOBAL-LISTENER" "SET-TITLE" "PREVIOUS-SIBLING-SIZE"
    "CAPTURE-POINTER" "VIEWPORT-SIZE" "BEGIN-DRAG" "REVEAL-SELECTION" "EVENT-POSITION" "NATIVE-MENUS-P" "*ERROR-MESSAGE-FUNCTION*"
    "*PASTE-FUNCTION*" "*PASTE-PROMPT*" "CAN-WAIT-P" "WAIT-FOR" "WAIT-FOR-ANSWER" "*RESTART-CHOOSER*" "BACKEND-WAITER"
@@ -173,6 +173,9 @@ happens on NODE.  Called once for every event of a node."))
   (:documentation "EVENT has been handled: no default action, and no other listener."))
 (defgeneric node-call (backend node method &rest arguments)
   (:documentation "Call METHOD (a string: \"focus\", \"showModal\"...) of the backend's NODE."))
+(defgeneric node-rect (backend node)
+  (:documentation "The border box of the backend's NODE in the coordinates of the
+window: x, y, width and height, as of the last flush."))
 (defgeneric overlay-container (backend)
   (:documentation "The node above everything else: for dialogs and popup menus."))
 (defgeneric set-global-listener (backend event function)
