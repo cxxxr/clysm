@@ -183,6 +183,10 @@ instance of it the value of *BACKEND*."))
   (let ((node (js:get event "currentTarget")))
     (when node (js:call node "setPointerCapture" (js:get event "pointerId")))))
 
+(defmethod node-rect ((backend dom-backend) node)
+  (let ((rect (js:call node "getBoundingClientRect")))
+    (values (js:get rect "x") (js:get rect "y") (js:get rect "width") (js:get rect "height"))))
+
 (defmethod viewport-size ((backend dom-backend))
   (values (js:get (js:global) "innerWidth") (js:get (js:global) "innerHeight")))
 

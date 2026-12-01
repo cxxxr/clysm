@@ -220,6 +220,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`native-menus-p`](core.md#native-menus-p) | Generic function | [Markup, components and state](core.md) |
 | [`node-call`](core.md#node-call) | Generic function | [Markup, components and state](core.md) |
 | [`node-follows-p`](core.md#node-follows-p) | Generic function | [Markup, components and state](core.md) |
+| [`node-rect`](core.md#node-rect) | Generic function | [Markup, components and state](core.md) |
 | [`node-text`](sexp.md#node-text) | Function | [The S-expression backend](sexp.md) |
 | [`option-pane`](panes.md#option-pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`output-pane`](graphics.md#output-pane) | Model class | [Drawing and graphs](graphics.md) |

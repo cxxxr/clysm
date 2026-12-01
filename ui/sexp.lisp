@@ -153,6 +153,10 @@ program that displays into \"#app\" uses on this backend."
 (defmethod set-title ((backend sexp-backend) string)
   (note backend :title string))
 
+(defmethod node-rect ((backend sexp-backend) node)
+  (declare (ignore node))
+  (values 0 0 0 0))
+
 (defmethod viewport-size ((backend sexp-backend))
   (values 1000 600))
 
