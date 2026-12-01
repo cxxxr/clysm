@@ -77,6 +77,12 @@ arrays), so `ref.test` and `ref.cast` are a comparison with a range.
 
 - The operand stack becomes C variables (`s<depth><class>`); blocks become C
   blocks and labels, branches `goto`.
+- Small functions (up to 40 instructions, no `try_table` or tail call) are
+  also written into `module.h` as `static inline` copies (`wN_i`), which
+  direct calls name: the parts are compiled one by one, and without them a
+  call of a small function of another part (`FIXNUMP`, `CHARACTERP`) is
+  not inlined (cl-ppcre 20% faster; as much as `-flto`, at no cost in
+  build time).
 - `try_table` is `__builtin_setjmp` on a chain of handlers, and `throw` is
   `__builtin_longjmp`.  Locals set inside the body of a try are `volatile`.
 - `return_call` is a tail call: `__attribute__((musttail))` with GCC, the

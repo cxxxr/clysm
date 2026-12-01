@@ -437,6 +437,31 @@ function is the host's (all its arguments are C arguments)."
         (import-c-name f)
         (format nil "w~D" i))))
 
+;;; Small functions are also written into module.h as static inline copies
+;;; (wN_i), which direct calls name: each part is compiled on its own, so
+;;; without them a call of a small function of another part (FIXNUMP,
+;;; CHARACTERP...) could not be inlined.
+(defvar *inline-funcs* (make-hash-table) "The indices of the functions with an inline copy")
+(defvar *inline-copy* nil "True while the inline copy of a function is written")
+(defparameter *inline-max-instructions* 40)
+
+(defun inline-candidate-p (i)
+  (let* ((f (mfunc i)) (ty (func-type f)) (n 0))
+    (and (not (wfunc-import f))
+         (every (lambda (p) (eq p :reg)) (param-passing (mapcar #'vclass (wtype-params ty))))
+         (labels ((walk (instrs)
+                    (dolist (ins instrs t)
+                      (when (> (incf n) *inline-max-instructions*) (return nil))
+                      (case (if (consp ins) (car ins) ins)
+                        ((:try_table :return_call :return_call_ref :return_call_indirect :throw :throw_ref)
+                         (return nil))
+                        ((:block :loop) (unless (walk (cddr ins)) (return nil)))
+                        (:if (unless (and (walk (third ins)) (walk (fourth ins))) (return nil)))))))
+           (walk (wfunc-body f))))))
+
+(defun call-c-name (i)
+  (if (gethash i *inline-funcs*) (format nil "w~D_i" i) (func-c-name i)))
+
 (defun import-c-name (f)
   (if (c-import-p f)
       (format nil "imp_~A~D" (car (wfunc-import f)) (wfunc-index f))
@@ -630,9 +655,9 @@ address of that function."
            (emit "if (~:[!~;~]~A) { ~A }" (eq op :br_on_cast) test (branch-code (nth-label label)))))
        nil)
       (:return (emit "~A" (return-code)) :unreachable)
-      (:call (emit-call (func-c-name (first a)) (func-type (mfunc (first a)))
+      (:call (emit-call (call-c-name (first a)) (func-type (mfunc (first a)))
                         :import (wfunc-import (mfunc (first a)))))
-      (:return_call (emit-call (func-c-name (first a)) (func-type (mfunc (first a))) :tail t
+      (:return_call (emit-call (call-c-name (first a)) (func-type (mfunc (first a))) :tail t
                                :import (wfunc-import (mfunc (first a)))))
       (:call_ref (emit-call nil (mtype (first a)) :ref t))
       (:return_call_ref (emit-call nil (mtype (first a)) :ref t :tail t))
@@ -880,7 +905,8 @@ address of that function."
   (let* ((f (mfunc i)) (ty (func-type f))
          (classes (mapcar #'vclass (wtype-params ty)))
          (passing (if (wfunc-import f) (mapcar (constantly :reg) classes) (param-passing classes))))
-    (format nil "~A ~A(~{~A~^, ~})" (c-result-type ty) (func-c-name i)
+    (format nil "~:[~;static inline ~]~A ~A~:[~;_i~](~{~A~^, ~})" *inline-copy* (c-result-type ty) (func-c-name i)
+            *inline-copy*
             (or (loop for c in classes for p in passing for k from 0
                       when (eq p :reg)
                         collect (format nil "~A ~:[~;volatile ~]~A" (ctype c) (member k volatile) (local-name k)))
@@ -941,14 +967,21 @@ address of that function."
 (defun write-c-module (m dir &key (parts 32))
   "Writes the C translation of the module M into the directory DIR: module.h,
 init.c and part-K.c."
-  (let ((*m* m))
+  (let ((*m* m) (*inline-funcs* (make-hash-table)))
     (assign-tids)
     (compute-layouts)
     (multiple-value-bind (gexprs nref) (global-c-names)
       (let ((*global-exprs* gexprs))
         (ensure-directories-exist dir)
+        (loop for i from (wmod-nimported-funcs m) below (length (wmod-funcs m))
+              when (inline-candidate-p i) do (setf (gethash i *inline-funcs*) t))
         (with-open-file (*out* (merge-pathnames "module.h" dir) :direction :output :if-exists :supersede)
-          (write-header nref))
+          (write-header nref)
+          ;; the inline copies of the small functions
+          (let ((is (sort (loop for i being the hash-keys of *inline-funcs* collect i) #'<))
+                (*inline-copy* t))
+            (dolist (i is) (emit "~A;" (function-prototype i)))
+            (dolist (i is) (emit-function i))))
         (with-open-file (*out* (merge-pathnames "init.c" dir) :direction :output :if-exists :supersede)
           (write-init nref))
         (write-globals dir)
