@@ -201,7 +201,8 @@ the output with SBCL's.  The cases of JavaScript are listed in
 Linux x86-64.  Then `tests/native/run.sh` builds the programs of
 `tests/native` with `clysm build --target native` (CFFI from Quicklisp) and
 compares their output with their `.expected` files.
-`.github/workflows/native.yml` runs them on Linux and macOS, the cases on
+`.github/workflows/native.yml` runs them on Linux and macOS (on main and
+every day; on Linux for a pull request that changes the native back end), the cases on
 three runners of each (`NATIVE_SHARD=I/3`: every case is a whole program
 translated and compiled, 70 minutes on one runner of four cores), the
 programs of `tests/native` on a runner of their own (each is built with
@@ -218,7 +219,7 @@ the 21932 tests pass, as on WebAssembly (the same one fails,
 its arguments in `*posix-argv*` and the working directory in
 `*default-pathname-defaults*` from its start.
 
-`.github/workflows/clairn.yml` builds Clairn (github.com/cxxxr/clairn, a web
+`.github/workflows/clairn.yml` (on main and every day) builds Clairn (github.com/cxxxr/clairn, a web
 browser in Common Lisp) natively on Linux and macOS, runs its tests
 (`scripts/test-native`) and the checks of its milestones M4 to M7
 (`scripts/check-m4 native` ...: pages laid out as Chrome lays them out,

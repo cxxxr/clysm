@@ -6,13 +6,13 @@
 # network (the pages of the checks).
 name: Clairn
 
+# (on main and every day, not on pull requests: it takes more than an hour
+# on macOS; a change of this file is checked with workflow_dispatch)
 on:
   push:
     branches: [main]
-  pull_request:
-    paths: ['native/**', 'runtime/**', 'src/**', 'contrib/**', 'bin/**', '.github/workflows/clairn.yml']
   schedule:
-    - cron: '17 3 * * 1'
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
