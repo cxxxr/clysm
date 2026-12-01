@@ -87,17 +87,27 @@ jobs:
       # M4 to M6 compare the layout with Chrome's on this runner, whose fonts
       # are not those of the system the checks were written on: the native
       # program is to give the verdict of SBCL on each check (the same code
-      # on another Lisp); TodoMVC (M7) is to pass
+      # on another Lisp).  The pages and Chrome's view of them are fetched
+      # for each run (a site may answer a later fetch otherwise, or refuse
+      # it): verdicts that differ are made again on both.  TodoMVC (M7) is
+      # to pass.
       - name: M4 to M7
         if: success() || failure()
         working-directory: clairn
         run: |
+          verdicts() {  # verdicts M IMPL
+            scripts/check-m$1 $2 > m$1-$2.txt 2>&1 || true
+            sed -E "s/^== $2([: ])/== IMPL\1/; s/^([a-z]+ +(ok|FAIL)).*/\1/" m$1-$2.txt |
+              grep -E '^(== |[a-z]+ +(ok|FAIL)$)' > m$1-$2.verdicts || true
+          }
           status=0
           for m in 4 5 6; do
-            for impl in sbcl native; do
-              scripts/check-m$m $impl > m$m-$impl.txt 2>&1 || true
-              sed -E "s/== $impl\b/== IMPL/; s/^([a-z]+ +(ok|FAIL)).*/\1/" m$m-$impl.txt | grep -E '^(== |[a-z]+ +(ok|FAIL)$)' > m$m-$impl.verdicts
-            done
+            verdicts $m sbcl; verdicts $m native
+            if ! cmp -s m$m-sbcl.verdicts m$m-native.verdicts; then
+              diff m$m-sbcl.verdicts m$m-native.verdicts || true
+              echo "M$m: the verdicts differ: made again"
+              verdicts $m sbcl; verdicts $m native
+            fi
             cat m$m-native.txt
             if diff m$m-sbcl.verdicts m$m-native.verdicts; then
               echo "M$m: the verdicts of SBCL ($(grep -c 'ok$' m$m-sbcl.verdicts) ok, $(grep -c 'FAIL$' m$m-sbcl.verdicts) FAIL)"
