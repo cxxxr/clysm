@@ -2621,6 +2621,17 @@ $ bin/clysm compile ui/ui.lisp ui/command.lisp ui/present.lisp ui/pane.lisp ui/d
     ui/graphics.lisp ui/stream.lisp ui/dom.lisp app.lisp -o app.wasm
 ```
 
+The framework is also a set of ASDF systems (`ui/clysm-ui.asd`, which
+`(require :asdf)` finds): `clysm-ui` is the framework without a backend,
+`clysm-ui/sexp`, `clysm-ui/dom` and `clysm-ui/desktop` add a backend.  A
+program, or a backend of another program (Clairn's, which draws the
+application itself), depends on them, also natively:
+
+```
+$ bin/clysm build --system clysm-ui/dom app.lisp -o app.wasm
+$ bin/clysm build --target native --system clysm-ui/sexp tests/ui/pane.lisp -o pane
+```
+
 ### Menus
 
 An interface has menus of its own, besides those of the [commands](#commands):
