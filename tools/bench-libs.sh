@@ -10,6 +10,8 @@
 # with the runtime (bin/clysm build: the systems of the file's QL:QUICKLOAD
 # form, then the file from its RUN-BENCH on) and run as a compiled program,
 # instead of loaded into the REPL image from fasls.
+# MODE=native: built so too, as a native executable (bin/clysm build --target
+# native, docs/NATIVE.md).
 set -e
 export LC_ALL=C   # sort and join must agree on the order (a Japanese locale drops items)
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,15 +23,21 @@ trap 'rm -rf "$TMP"' EXIT
 ms() { echo $(( $(date +%s%N) / 1000000 )); }   # (uutils date: %3N is not zero-padded)
 # warm the fasl caches (libraries are compiled once)
 sbcl --noinform --non-interactive --load "$FILE" >/dev/null 2>&1 || true
-if [ "$MODE" = static ]; then
+if [ "$MODE" = static ] || [ "$MODE" = native ]; then
   # (the systems loaded by the head of the file; the rest is the program)
   SYSTEMS="$(sed -n "s/.*ql:quickload '(\([^)]*\)).*/\1/p" "$FILE" | tr -d ':' | head -1)"
   awk '/^\(defun run-bench/{p=1} p' "$FILE" > "$TMP/program.lisp"
+  OUTP="$TMP/program.wasm"; [ "$MODE" = native ] && OUTP="$TMP/program"
   "$ROOT/bin/clysm" build $(for s in $SYSTEMS; do printf -- '--system %s ' "$s"; done) \
-      "$TMP/program.lisp" -o "$TMP/program.wasm" >"$TMP/build.log" 2>&1 \
-    || { tail -20 "$TMP/build.log" >&2; echo "bench-libs: the static build failed" >&2; exit 1; }
+      ${MODE:+$( [ "$MODE" = native ] && echo --target native )} \
+      "$TMP/program.lisp" -o "$OUTP" >"$TMP/build.log" 2>&1 \
+    || { tail -20 "$TMP/build.log" >&2; echo "bench-libs: the $MODE build failed" >&2; exit 1; }
   # (run where the file is: it names files relative to itself)
-  clysm_run() { (cd "$(dirname "$FILE")" && "$ROOT/bin/clysm" exec "$TMP/program.wasm"); }
+  if [ "$MODE" = native ]; then
+    clysm_run() { (cd "$(dirname "$FILE")" && "$TMP/program"); }
+  else
+    clysm_run() { (cd "$(dirname "$FILE")" && "$ROOT/bin/clysm" exec "$TMP/program.wasm"); }
+  fi
 else
   "$ROOT/bin/clysm" script "$FILE" >/dev/null 2>&1 || true
   clysm_run() { "$ROOT/bin/clysm" script "$FILE"; }
