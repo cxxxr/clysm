@@ -14,18 +14,6 @@ DOM backend with a native menu bar, native dialogs and files.  Loading
 desktop.lisp makes it `*backend*` when the program runs there.
 
 
-<a id="desktop-p"></a>
-### desktop-p
-
-*Function*
-
-```lisp
-(desktop-p)
-```
-
-True if the program runs in the desktop application.
-
-
 <a id="desktop-file-error"></a>
 ### desktop-file-error
 

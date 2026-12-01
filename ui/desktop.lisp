@@ -17,10 +17,6 @@ desktop.lisp makes it *BACKEND* when the program runs there."))
 
 (defmethod native-menus-p ((backend desktop-backend)) t)
 
-(defun desktop-p ()
-  "True if the program runs in the desktop application."
-  (typep *backend* 'desktop-backend))
-
 (defun desktop-call (name &rest arguments)
   "Call the function NAME of the shell (see ui/electron/main.js)."
   (apply #'js:call (desktop-api *backend*) "call" name arguments))

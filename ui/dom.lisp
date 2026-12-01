@@ -267,6 +267,16 @@ instance of it the value of *BACKEND*."))
     (js:call target "setPointerCapture" (js:get event "pointerId"))
     (values (js:get previous "offsetWidth") (js:get previous "offsetHeight"))))
 
+;;; stored texts: localStorage
+
+(defmethod stored-text ((backend dom-backend) name)
+  (let ((text (ignore-errors (js:call (js:global "localStorage") "getItem" name))))
+    (and (stringp text) text)))
+
+(defmethod store-text ((backend dom-backend) name text)
+  (ignore-errors (js:call (js:global "localStorage") "setItem" name text))
+  text)
+
 ;;; errors: the browser's dialogs
 
 (defmethod choose-restart ((backend dom-backend) condition restarts)

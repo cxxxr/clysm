@@ -109,7 +109,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`desktop-file-error`](desktop.md#desktop-file-error) | Condition | [The desktop backend](desktop.md) |
 | [`desktop-file-error-message`](desktop.md#desktop-file-error) | Accessor | [The desktop backend](desktop.md) |
 | [`desktop-file-error-path`](desktop.md#desktop-file-error) | Accessor | [The desktop backend](desktop.md) |
-| [`desktop-p`](desktop.md#desktop-p) | Function | [The desktop backend](desktop.md) |
+| [`desktop-p`](core.md#desktop-p) | Function | [Markup, components and state](core.md) |
 | [`display`](panes.md#display) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`display-dialog`](dialogs.md#display-dialog) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`display-message`](dialogs.md#display-message) | Function | [Dialogs, files and the clipboard](dialogs.md) |
@@ -309,6 +309,8 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`slider-step`](panes.md#slider) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`stop`](core.md#stop) | Function | [Markup, components and state](core.md) |
 | [`stop-event`](core.md#stop-event) | Generic function | [Markup, components and state](core.md) |
+| [`store-text`](core.md#store-text) | Generic function | [Markup, components and state](core.md) |
+| [`stored-text`](core.md#stored-text) | Generic function | [Markup, components and state](core.md) |
 | [`stream-pane`](streams.md#stream-pane) | Model class | [Stream panes and the interactor](streams.md) |
 | [`stream-pane-display-function`](streams.md#stream-pane) | Accessor | [Stream panes and the interactor](streams.md) |
 | [`switchable-layout`](panes.md#switchable-layout) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
