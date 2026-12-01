@@ -225,7 +225,11 @@ browser in Common Lisp) natively on Linux and macOS, runs its tests
 TodoMVC driven by events).  Its window, fonts and TLS are SDL2, FreeType,
 HarfBuzz and OpenSSL through CFFI, as in its SBCL version.  On Linux x86-64
 (32 threads) the program builds in 7 minutes, and its 627 tests pass, as on
-SBCL.
+SBCL.  On a runner of GitHub, whose fonts are not those of the system the
+tests and checks were written on, some tests of text widths fail and some
+pages are laid out otherwise than Chrome lays them out, on SBCL too: there
+the native program is to fail the tests that fail on SBCL and to give each
+check of M4 to M6 SBCL's verdict, and TodoMVC (M7) is to pass.
 
 ## Build times
 
