@@ -1,5 +1,7 @@
 #!/bin/sh
 # native/build.sh [-O LEVEL] [-j JOBS] [-k] IN.wasm OUT
+# (JOBS: CLYSM_NATIVE_JOBS, or the number of processors; each cc of a large
+# program takes a few GB, so a machine with little memory to spare sets it lower)
 # native/build.sh [-O LEVEL] -r      (only the translator and the runtime)
 # Translates the Clysm module IN.wasm to C (native/translate.lisp), compiles
 # it with the runtime (native/rt/) and links the program OUT.  The C files
@@ -8,7 +10,7 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RT="$ROOT/native/rt"
-OPT=-O2; JOBS=$(nproc 2>/dev/null || echo 4); KEEP=
+OPT=-O2; JOBS=${CLYSM_NATIVE_JOBS:-$(nproc 2>/dev/null || echo 4)}; KEEP=
 RUNTIME_ONLY=
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -24,7 +26,14 @@ IN="$1"; OUT="$2"
 CC=${CC:-cc}
 # (-pipe: the assembler reads the compiler's output from a pipe, not from a
 # file of tens of megabytes in /tmp for each part)
-FLAGS="-pipe -fno-strict-aliasing -fwrapv -w $CFLAGS"
+FLAGS="-pipe -fno-strict-aliasing -fwrapv -w"
+# GCC folds identical functions into one (-fipa-icf): the other becomes a
+# call of it, and a musttail call (RT_MUSTTAIL) in them is then refused
+# ("cannot tail-call: call and return value are different", GCC 15)
+if $CC --version 2>/dev/null | grep -q "Free Software Foundation"; then
+  FLAGS="$FLAGS -fno-ipa-icf"
+fi
+FLAGS="$FLAGS $CFLAGS"
 # the runtime, compiled once for each compiler and CFLAGS
 RTO="$ROOT/build/native-rt/$(basename "$CC")-$(printf '%s' "$CFLAGS" | cksum | cut -d' ' -f1)"
 mkdir -p "$RTO"
