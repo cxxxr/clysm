@@ -672,7 +672,9 @@ address of that function."
                       (reverse (loop repeat (length fields) collect (pop-val)))))
               (r (push-val :r)))
          ;; (into t_: the result's slot is the first field's)
-         (emit "{ R t_ = rt_alloc(~D, ~D);" (car (aref *tids* ti)) (aref *struct-sizes* ti))
+         ;; struct.new writes every field: the cell needs no zeroing
+         (emit "{ R t_ = ~A(~D, ~D);" (if vals "rt_alloc_nz" "rt_alloc_z")
+               (car (aref *tids* ti)) (aref *struct-sizes* ti))
          (loop for v in vals for f in fields for i from 0
                do (emit "~A" (store-code (first f) (format nil "RT_FLD(~A, t_, ~D)" (storage-ctype (first f))
                                                            (field-offset ti i))
@@ -699,7 +701,8 @@ address of that function."
        (let* ((ti (first a)) (st (array-storage ti)) (n (pop-val))
               (init (when (eq op :array.new) (pop-val)))
               (r (push-val :r)))
-         (emit "{ R t_ = rt_alloc_array(~D, ~A, ~D);" (car (aref *tids* ti)) n (storage-size st))
+         (emit "{ R t_ = rt_alloc_array_nz(~D, ~A, ~D, ~D);" (car (aref *tids* ti)) n (storage-size st)
+               (if init 0 1))
          (when init
            (emit "for (u32 i_ = 0; i_ < ~A; i_++) RT_AELT(~A, t_, i_) = (~A)~A;"
                  n (storage-ctype st) (storage-ctype st) init))
@@ -710,7 +713,7 @@ address of that function."
          (let* ((st (array-storage ti))
                 (vals (reverse (loop repeat n collect (pop-val))))
                 (r (push-val :r)))
-           (emit "{ R t_ = rt_alloc_array(~D, ~D, ~D);" (car (aref *tids* ti)) n (storage-size st))
+           (emit "{ R t_ = rt_alloc_array_nz(~D, ~D, ~D, 0);" (car (aref *tids* ti)) n (storage-size st))
            (loop for v in vals for i from 0
                  do (emit "RT_AELT(~A, t_, ~D) = (~A)~A;" (storage-ctype st) i (storage-ctype st) v))
            (emit "~A = t_; }" r)))
