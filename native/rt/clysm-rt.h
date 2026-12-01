@@ -78,8 +78,54 @@ void rt_lisp_callback(u64 f, u64 frame);  /* made by the translation */
 #define RT_I31_S(v) ((u32)((i32)(u32)(v) >> 1))
 #define RT_I31_U(v) ((u32)(v) >> 1)
 
-R rt_alloc(u32 tid, u64 size);
+R rt_alloc(u32 tid, u64 size);           /* zeroed */
 R rt_alloc_array(u32 tid, u32 n, u32 esize);
+
+/* The allocation fast path (native/rt/gc.c has the rest).  RT_ALLOC_NZ is an
+ * object whose fields the caller then all writes before it allocates again
+ * (struct.new, array.new, array.new_fixed): its cell is not zeroed. */
+#define RT_MAX_SMALL 32768
+extern R rt_freelist[];
+extern char *rt_bump[], *rt_bump_end[];
+extern i64 rt_alloc_left;
+extern u8 rt_cls_of[];
+extern const u32 rt_cls_size[];
+R rt_alloc_slow(u32 tid, u64 size);
+static inline R rt_alloc_nz(u32 tid, u64 size) {
+  if (RT_LIKELY(size <= RT_MAX_SMALL)) {
+    u32 c = rt_cls_of[(size + 7) >> 3];
+    i64 cs = rt_cls_size[c];
+    if (RT_LIKELY(rt_alloc_left >= cs)) {
+      char *p = (char *)rt_freelist[c];
+      if (RT_LIKELY(p != 0)) {
+        rt_freelist[c] = *(R *)(p + 8);
+      } else {
+        p = rt_bump[c];
+        if (RT_UNLIKELY(p >= rt_bump_end[c])) return rt_alloc_slow(tid, size);
+        rt_bump[c] = p + cs;
+      }
+      rt_alloc_left -= cs;
+      *(u32 *)p = tid;
+      return (R)p;
+    }
+  }
+  return rt_alloc_slow(tid, size);
+}
+/* zeroed, SIZE a constant mostly */
+static inline R rt_alloc_z(u32 tid, u64 size) {
+  R p = rt_alloc_nz(tid, size);
+  if (size > 8) memset((char *)p + 8, 0, size - 8);
+  return p;
+}
+/* an array whose elements the caller writes all (ZERO: zeroed) */
+static inline R rt_alloc_array_nz(u32 tid, u32 n, u32 esize, int zero) {
+  u64 bytes = (u64)n * esize;
+  R a = rt_alloc_nz(tid, (8 + bytes + 7) & ~(u64)7);
+  RT_ALEN(a) = n;
+  if (zero) memset((char *)a + 8, 0, bytes);
+  else if (bytes & 7) *(u64 *)((char *)a + 8 + (bytes & ~(u64)7)) = 0;   /* the padding */
+  return a;
+}
 R rt_array_new_data(u32 tid, u32 esize, u32 seg, u32 off, u32 n);
 void rt_array_init_data(R a, u32 esize, u32 seg, u32 i, u32 off, u32 n);
 

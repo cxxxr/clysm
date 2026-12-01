@@ -102,7 +102,13 @@ does not move objects (so a C function can be given the address of an octet
 vector).  The heap is a reservation of 64 GB in blocks of 64 KB, with size
 classes up to 32 KB and runs of blocks for larger objects.  Roots (globals,
 the stack, registered ranges) are scanned conservatively, objects precisely
-from the layout of their types.  A collection starts when the heap has
+from the layout of their types.  Allocation is inline in the generated
+code (`rt_alloc_nz` in `native/rt/clysm-rt.h`): a free list or a bump
+pointer for each size class; `struct.new`, `array.new` and
+`array.new_fixed` write every field, so their cells are not zeroed.  Marking
+counts the live cells of each block, and the sweep frees a block with none
+without looking at its cells; a block is not zeroed when it is reused, its
+cells past the bump pointer not being objects.  A collection starts when the heap has
 grown by max(64 MB, the live size) (`CLYSM_GC_MB`; `CLYSM_GC_VERBOSE=1`
 reports them).  Boehm's collector was not used to keep the runtime without
 dependencies.

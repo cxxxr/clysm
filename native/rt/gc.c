@@ -22,7 +22,7 @@
 #define MAX_SMALL 32768
 
 enum { B_FREE = 0, B_SMALL, B_LARGE, B_TAIL };
-typedef struct { u8 kind; u8 cls; u32 span; u32 head; u32 next_free; } Block;
+typedef struct { u8 kind; u8 cls; u32 span; u32 head; u32 next_free; u32 live; } Block;
 
 static char *heap;              /* the reserved region */
 static u64 heap_blocks_max;
@@ -30,15 +30,25 @@ static u32 nblocks;             /* blocks used so far (high water) */
 static Block *blocks;
 static u32 free_blocks = UINT32_MAX;   /* a list of free blocks, through next_free */
 
-static const u32 cls_size[] = {16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256,
+const u32 rt_cls_size[] = {16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256,
                                320, 384, 448, 512, 640, 768, 1024, 1280, 1536, 2048, 2560, 3072,
                                4096, 5120, 6144, 8192, 10240, 12288, 16384, 21840, 32768};
-#define NCLS (sizeof cls_size / sizeof cls_size[0])
-static u8 cls_of[MAX_SMALL / 8 + 1];
-static R freelist[NCLS];
-static char *bump[NCLS], *bump_end[NCLS];
+#define cls_size rt_cls_size
+#define NCLS (sizeof rt_cls_size / sizeof rt_cls_size[0])
+u8 rt_cls_of[MAX_SMALL / 8 + 1];
+#define cls_of rt_cls_of
+/* the free cells of each class (linked through the word at offset 8; the
+ * rest of a free cell is not zeroed), and the part of a fresh block not
+ * handed out yet (zeroed).  The inline fast path (clysm-rt.h) uses them. */
+R rt_freelist[NCLS];
+char *rt_bump[NCLS], *rt_bump_end[NCLS];
+#define freelist rt_freelist
+#define bump rt_bump
+#define bump_end rt_bump_end
+/* bytes that may still be allocated before the next collection */
+i64 rt_alloc_left = 64 << 20;
 
-static u64 allocated_since, threshold = 64u << 20, live_bytes;
+static u64 threshold = 64u << 20, live_bytes;
 static int verbose;
 u64 rt_gc_count;
 
@@ -76,6 +86,7 @@ void rt_gc_init(void) {
   }
   const char *t = getenv("CLYSM_GC_MB");
   if (t) threshold = strtoull(t, NULL, 10) << 20;
+  rt_alloc_left = (i64)threshold;
 }
 
 static u32 new_block(void) {
@@ -97,7 +108,9 @@ static char *refill(u32 c) {
   blocks[b].kind = B_SMALL;
   blocks[b].cls = (u8)c;
   char *start = block_addr(b);
-  memset(start, 0, BLOCK_SIZE);
+  /* not zeroed: a cell is when it is handed out (rt_alloc) or written whole
+   * (rt_alloc_nz); until then the cells from bump[c] on are not objects
+   * (find_object, sweep) */
   u32 size = cls_size[c];
   bump[c] = start + size;
   bump_end[c] = start + (BLOCK_SIZE / size) * size;
@@ -136,21 +149,37 @@ take:
   return (R)p;
 }
 
-R rt_alloc(u32 tid, u64 size) {
+/* a cell of SIZE bytes, zeroed if ZERO (else only the word at offset 8 may
+ * hold the link of the free list) */
+static inline char *alloc_cell(u64 size, int zero) {
   if (RT_UNLIKELY(size < 16)) size = 16;
-  allocated_since += size;
-  if (RT_UNLIKELY(allocated_since > threshold)) collect();
+  if (RT_UNLIKELY(rt_alloc_left < 0)) collect();
   char *p;
   if (RT_LIKELY(size <= MAX_SMALL)) {
     u32 c = cls_of[(size + 7) >> 3];
+    rt_alloc_left -= cls_size[c];
     p = (char *)freelist[c];
     if (p) freelist[c] = *(R *)(p + 8);
     else if (bump[c] < bump_end[c]) { p = bump[c]; bump[c] += cls_size[c]; }
     else p = refill(c);
-    memset(p, 0, cls_size[c]);
+    if (zero) memset(p, 0, cls_size[c]);
   } else {
+    rt_alloc_left -= (i64)size;
     p = (char *)alloc_large(size);
   }
+  return p;
+}
+
+R rt_alloc(u32 tid, u64 size) {
+  char *p = alloc_cell(size, 1);
+  *(u32 *)p = tid;
+  return (R)p;
+}
+
+/* the slow path of rt_alloc_nz (clysm-rt.h): a collection, a new block or
+ * a large object */
+R rt_alloc_slow(u32 tid, u64 size) {
+  char *p = alloc_cell(size, 0);
   *(u32 *)p = tid;
   return (R)p;
 }
@@ -173,6 +202,8 @@ static void mpush(R obj) {
   u32 *h = (u32 *)obj;
   if (*h & MARK) return;
   *h |= MARK;
+  u64 bi = (u64)(obj - (R)heap) >> BLOCK_SHIFT;
+  if (bi < nblocks) blocks[bi].live++;
   if (msp == mcap) {
     mcap = mcap ? mcap * 2 : 65536;
     mstack = realloc(mstack, mcap * sizeof(R));
@@ -193,6 +224,9 @@ static R find_object(R w) {
     u64 i = (u64)((char *)w - start) / size;
     if ((i + 1) * size > BLOCK_SIZE) return 0;
     char *cell = start + i * size;
+    /* the cells of the block being filled not handed out yet */
+    if (start == (char *)(((R)bump_end[bl->cls] - 1) & ~(R)(BLOCK_SIZE - 1)) && bump_end[bl->cls]
+        && cell >= bump[bl->cls]) return 0;
     if ((*(u32 *)cell & ~MARK) == 0) return 0;
     return (R)cell;
   }
@@ -267,7 +301,13 @@ __attribute__((noinline)) static void mark_roots(void) {
  * ------------------------------------------------------------------ */
 
 static void sweep(void) {
-  for (u32 c = 0; c < NCLS; c++) { freelist[c] = 0; bump[c] = bump_end[c] = NULL; }
+  /* the cells not handed out of the blocks being filled */
+  char *fill_from[NCLS], *fill_block[NCLS];
+  for (u32 c = 0; c < NCLS; c++) {
+    fill_from[c] = bump[c];
+    fill_block[c] = bump_end[c] ? (char *)(((R)bump_end[c] - 1) & ~(R)(BLOCK_SIZE - 1)) : NULL;
+    freelist[c] = 0;
+  }
   free_blocks = UINT32_MAX;
   live_bytes = 0;
   for (u32 b = 0; b < nblocks; b++) {
@@ -277,6 +317,18 @@ static void sweep(void) {
     case B_SMALL: {
       u32 size = cls_size[bl->cls];
       char *end = start + (BLOCK_SIZE / size) * size;
+      if (bl->live == 0) {
+        /* no cell is marked: the block is free, its cells not looked at
+         * (their headers stay: find_object does not look into a free block,
+         * and refill hands its cells out from the start) */
+        bl->kind = B_FREE;
+        bl->next_free = free_blocks;
+        free_blocks = b;
+        break;
+      }
+      bl->live = 0;
+      if (fill_block[bl->cls] == start)
+        for (char *p = fill_from[bl->cls]; p < end; p += size) *(u32 *)p = 0;
       R first = 0, *last = &first;
       u64 live = 0;
       for (char *p = start; p < end; p += size) {
@@ -300,6 +352,7 @@ static void sweep(void) {
     case B_LARGE: {
       u32 *h = (u32 *)start;
       u32 n = bl->span;
+      bl->live = 0;
       if (*h & MARK) { *h &= ~MARK; live_bytes += (u64)n << BLOCK_SHIFT; b += n - 1; break; }
       *h = 0;
       madvise(start, (u64)n << BLOCK_SHIFT, MADV_DONTNEED);
@@ -318,6 +371,7 @@ static void sweep(void) {
     default: break;
     }
   }
+  for (u32 c = 0; c < NCLS; c++) bump[c] = bump_end[c] = NULL;
 }
 
 void rt_flush_output(void);
@@ -328,11 +382,11 @@ static void collect(void) {
   mark_roots();
   sweep();
   rt_gc_count++;
-  allocated_since = 0;
   u64 min = 64u << 20;
   const char *t = getenv("CLYSM_GC_MB");
   if (t) min = strtoull(t, NULL, 10) << 20;
   threshold = live_bytes > min ? live_bytes : min;
+  rt_alloc_left = (i64)threshold;
   if (verbose) {
     clock_gettime(CLOCK_MONOTONIC, &t1);
     fprintf(stderr, ";; gc %llu: %llu MB live, %u blocks, %.1f ms\n", (unsigned long long)rt_gc_count,
