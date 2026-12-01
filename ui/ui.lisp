@@ -102,6 +102,7 @@
    "COMMAND-PALETTE" "*COMMAND-PALETTE-PROMPT*"
    "PROMPT-FOR-VALUES" "PROMPT-FOR-COLOR" "PROMPT-FOR-FILE" "POPUP-CONFIRMER"
    "SET-CLIPBOARD" "CLIPBOARD" "CHOOSE-FILE" "WRITE-CLIPBOARD" "READ-CLIPBOARD"
+   "STORED-TEXT" "STORE-TEXT"
    "*OK-LABEL*" "*YES-LABEL*" "*NO-LABEL*"
    ;; development
    "REFRESH"
@@ -214,6 +215,26 @@ menu bar."))
 and NIL if none was chosen."))
 (defgeneric write-clipboard (backend text)
   (:documentation "Put TEXT on the clipboard."))
+;;; What an application keeps between its runs: texts by name.  In a
+;;; browser they are in localStorage, natively in files (Clairn's backend);
+;;; the default keeps them while the program runs.
+
+(defvar *stored-texts* (make-hash-table :test 'equal))
+
+(defgeneric stored-text (backend name)
+  (:documentation "The text the application stored under NAME (a string) with
+STORE-TEXT, in this run or an earlier one; NIL if none.")
+  (:method (backend name) (values (gethash name *stored-texts*))))
+(defgeneric store-text (backend name text)
+  (:documentation "Keep TEXT under NAME for STORED-TEXT, also in later runs where the
+backend can.")
+  (:method (backend name text) (setf (gethash name *stored-texts*) text)))
+
+(defun desktop-p ()
+  "True if the program runs in the desktop application (ui/desktop.lisp)."
+  (let ((class (find-class 'desktop-backend nil)))
+    (and class (typep *backend* class) t)))
+
 (defgeneric read-clipboard (backend continuation)
   (:documentation "Call CONTINUATION with the text on the clipboard (NIL if it cannot be read)."))
 (defgeneric previous-sibling-size (backend event)

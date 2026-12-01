@@ -111,3 +111,6 @@ reset while disabled: NIL
 
 == redefined
 (:ROOT NIL (:H1 NIL "HELLO " "world" " " "1" "!"))
+
+== stored texts
+"some text" NIL

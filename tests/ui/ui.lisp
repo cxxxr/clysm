@@ -238,3 +238,8 @@
   (flush)
   (show-log "redefined")
   (show "redefined" root))
+
+;;; ---- texts kept between runs (the default: while the program runs)
+
+(store-text *backend* "notes" "some text")
+(format t "~&~%== stored texts~%~S ~S~%" (stored-text *backend* "notes") (stored-text *backend* "none"))

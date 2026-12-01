@@ -8,7 +8,7 @@ examples/todo/build.sh "$@" >/dev/null
 out=build/todo-desktop
 mkdir -p $out
 rm -f $out/repl.mjs
-cp build/todo/*.html build/todo/*.wasm build/todo/*.mjs \
+cp build/todo/*.html build/todo/*.css build/todo/*.wasm build/todo/*.mjs \
    ui/electron/main.js ui/electron/preload.js examples/todo/desktop/package.json $out/
 [ -d $out/node_modules/electron ] || (cd $out && npm install --no-audit --no-fund)
 echo "built $out — run it with: (cd $out && npm start)"
