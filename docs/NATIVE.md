@@ -201,7 +201,8 @@ the output with SBCL's.  The cases of JavaScript are listed in
 Linux x86-64.  Then `tests/native/run.sh` builds the programs of
 `tests/native` with `clysm build --target native` (CFFI from Quicklisp) and
 compares their output with their `.expected` files.
-`.github/workflows/native.yml` runs them on Linux and macOS, the cases on
+`.github/workflows/native.yml` runs them on Linux and macOS (on main and
+every day; on Linux for a pull request that changes the native back end), the cases on
 three runners of each (`NATIVE_SHARD=I/3`: every case is a whole program
 translated and compiled, 70 minutes on one runner of four cores), the
 programs of `tests/native` on a runner of their own (each is built with
@@ -217,6 +218,19 @@ the 21932 tests pass, as on WebAssembly (the same one fails,
 `SUBTYPEP-COMPLEX.8`), in half a minute on 32 threads.  A native program has
 its arguments in `*posix-argv*` and the working directory in
 `*default-pathname-defaults*` from its start.
+
+`.github/workflows/clairn.yml` (on main and every day) builds Clairn (github.com/cxxxr/clairn, a web
+browser in Common Lisp) natively on Linux and macOS, runs its tests
+(`scripts/test-native`) and the checks of its milestones M4 to M7
+(`scripts/check-m4 native` ...: pages laid out as Chrome lays them out,
+TodoMVC driven by events).  Its window, fonts and TLS are SDL2, FreeType,
+HarfBuzz and OpenSSL through CFFI, as in its SBCL version.  On Linux x86-64
+(32 threads) the program builds in 7 minutes, and its 627 tests pass, as on
+SBCL.  On a runner of GitHub, whose fonts are not those of the system the
+tests and checks were written on, some tests of text widths fail and some
+pages are laid out otherwise than Chrome lays them out, on SBCL too: there
+the native program is not to fail a test or a check of M4 to M6 that passes
+on SBCL on the same runner, and TodoMVC (M7) is to pass.
 
 ## Build times
 

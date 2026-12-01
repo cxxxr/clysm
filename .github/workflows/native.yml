@@ -3,10 +3,18 @@
 # with SBCL's outputs.
 name: Native
 
+# A pull request that changes the native back end is checked on Linux; main
+# and a daily run check everything on Linux and macOS (the cases take an
+# hour on a runner, macOS's runners wait in a queue).
 on:
   push:
     branches: [main]
   pull_request:
+    paths: ['native/**', 'contrib/cffi/**', 'runtime/native.lisp', 'tests/native/**',
+            'tests/native-skip.txt', 'tests/ansi/native-load.lisp', 'tools/run-tests.sh',
+            '.github/workflows/native.yml', '.github/actions/sbcl/**']
+  schedule:
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -26,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "macos-15"]') }}
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -106,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
