@@ -76,7 +76,7 @@ jobs:
           scripts/test-native > native.txt 2>&1 || true
           scripts/test-sbcl > sbcl.txt 2>&1 || true
           for f in native sbcl; do
-            grep -a ' tests, .* checks' $f.txt || { tail -30 $f.txt; echo "$f: the tests did not run to the end"; exit 1; }
+            grep -a ' tests, .* checks' $f.txt || { grep -a -v '^;' $f.txt | grep -a -m1 -A12 -i '^unhandled\|error' ; echo "$f: the tests did not run to the end"; exit 1; }
             grep -ao '^  FAIL [^:]*' $f.txt | sort > $f.fail || true
           done
           diff sbcl.fail native.fail && echo "the same tests fail natively as on SBCL ($(wc -l < sbcl.fail))"
