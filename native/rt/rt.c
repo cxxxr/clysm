@@ -7,6 +7,8 @@
 #include <pthread.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <string.h>
+#include <sys/stat.h>
 
 void rt_gc_init(void);
 void rt_flush_output(void);
@@ -155,7 +157,63 @@ static void *run(void *arg) {
   return NULL;
 }
 
+/* ------------------------------------------------------------------
+ * Shared libraries shipped with the program
+ *
+ * A program that is given with the shared libraries it opens (dlopen,
+ * through CFFI) keeps them in DIR/../lib/NAME/, where DIR/NAME is the
+ * program's file (/proc/self/exe).  The dynamic loader reads
+ * LD_LIBRARY_PATH when the process starts only, so the program runs itself
+ * again with that directory first in LD_LIBRARY_PATH: the libraries, the
+ * libraries they need, and those they open later are found there before
+ * the system's.  In the second run CLYSM_BUNDLED_LIBS (what LD_LIBRARY_PATH
+ * was: "-" when unset, else "=" and its value) gives the environment back
+ * as it was, so the processes the program starts do not see the directory.
+ * ------------------------------------------------------------------ */
+
+static void use_bundled_libraries(char **argv) {
+#ifdef __linux__
+  const char *mark = getenv("CLYSM_BUNDLED_LIBS");
+  if (mark) {
+    if (mark[0] == '=') setenv("LD_LIBRARY_PATH", mark + 1, 1);
+    else unsetenv("LD_LIBRARY_PATH");
+    unsetenv("CLYSM_BUNDLED_LIBS");
+    return;
+  }
+  char exe[4096];
+  ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+  if (n <= 0) return;
+  exe[n] = 0;
+  char *slash = strrchr(exe, '/');
+  if (!slash) return;
+  *slash = 0;
+  char lib[4200];
+  if (snprintf(lib, sizeof lib, "%s/../lib/%s", exe, slash + 1) >= (int)sizeof lib) return;
+  struct stat st;
+  if (stat(lib, &st) != 0 || !S_ISDIR(st.st_mode)) return;
+  char dir[4096];
+  if (!realpath(lib, dir)) return;
+  const char *old = getenv("LD_LIBRARY_PATH");
+  size_t size = strlen(dir) + (old ? strlen(old) : 0) + 3;
+  char *path = malloc(size), *saved = malloc(size);
+  if (!path || !saved) return;
+  snprintf(path, size, old && *old ? "%s:%s" : "%s", dir, old ? old : "");
+  snprintf(saved, size, old ? "=%s" : "-", old ? old : "");
+  setenv("LD_LIBRARY_PATH", path, 1);
+  setenv("CLYSM_BUNDLED_LIBS", saved, 1);
+  execv("/proc/self/exe", argv);
+  /* (it did not run: on without the libraries' directory) */
+  if (old) setenv("LD_LIBRARY_PATH", old, 1); else unsetenv("LD_LIBRARY_PATH");
+  unsetenv("CLYSM_BUNDLED_LIBS");
+  free(path);
+  free(saved);
+#else
+  (void)argv;
+#endif
+}
+
 int main(int argc, char **argv) {
+  use_bundled_libraries(argv);
   signal(SIGPIPE, SIG_IGN);   /* (a write to a closed pipe fails, as on Node.js) */
   rt_host_init(argc, argv);
   rt_gc_init();
