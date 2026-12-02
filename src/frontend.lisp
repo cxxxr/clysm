@@ -1977,26 +1977,160 @@ macros (those the host expands, PROCESS-DEFMACRO), not the compiler's."
   "X when its car is A and its cdr D, else a cons of them."
   (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d)))
 
+;;; Only the calls are replaced: a list that begins with one of the names is
+;;; a call only where a form is.  The binding of a variable (LET ((GENSYM
+;;; (GENSYM))) in a macro of micros), a lambda list, the keys of a CASE
+;;; clause or the slot of a class are not forms, so the walk knows the
+;;; special forms and the standard macros that have them; the arguments of
+;;; any other operator are taken as forms.  A name that FLET, LABELS or
+;;; MACROLET defines is the local function in its scope.
+
+(defvar *unsubstituted* nil
+  "The names of the local functions and macros in the scope of the form being
+substituted: a call of one of them is not replaced.")
+
+(defun substitution (name)
+  "The function that replaces the function NAME in a call or #', or NIL."
+  (and (symbolp name) (not (member name *unsubstituted* :test #'eq))
+       (cdr (assoc name (or *substitutions* *env-function-substitutions*)))))
+
+(defun substitute-each (list fn)
+  "LIST with FN applied to each of its elements (a dotted tail is kept)."
+  (if (consp list)
+      (reuse-cons list (funcall fn (car list)) (substitute-each (cdr list) fn))
+      list))
+
+(defun substitute-forms (list)
+  "LIST of forms, each substituted."
+  (substitute-each list #'substitute-env-functions))
+
+(defun substitute-after (list n)
+  "LIST with its first N elements kept and the others substituted as forms."
+  (if (and (plusp n) (consp list))
+      (reuse-cons list (car list) (substitute-after (cdr list) (1- n)))
+      (substitute-forms list)))
+
+(defun substitute-binding (binding)
+  "A binding (NAME FORM...) of LET, DO, DOLIST, HANDLER-BIND, a slot of
+DEFSTRUCT or DEFCLASS: what follows its name."
+  (if (consp binding) (substitute-after binding 1) binding))
+
+(defun substitute-bindings (bindings)
+  (substitute-each bindings #'substitute-binding))
+
+(defun substitute-lambda-list (ll)
+  "The lambda list LL (ordinary, specialized or destructuring) with its
+forms (the defaults of &OPTIONAL and &KEY, &AUX) substituted."
+  (let ((section '&required))
+    (substitute-each ll (lambda (x)
+                          (cond ((member x lambda-list-keywords) (setq section x) x)
+                                ((atom x) x)
+                                ((eq section '&required) (substitute-lambda-list x))
+                                ((member section '(&optional &key &aux)) (substitute-after x 1))
+                                (t x))))))
+
+(defun substitute-lambda (ll-and-body)
+  "(LAMBDA-LIST . BODY) of a function or a macro."
+  (if (consp ll-and-body)
+      (reuse-cons ll-and-body (substitute-lambda-list (car ll-and-body))
+                  (substitute-forms (cdr ll-and-body)))
+      ll-and-body))
+
+(defun substitute-method-tail (tail)
+  "The qualifiers, specialized lambda list and body of a method."
+  (cond ((atom tail) tail)
+        ((listp (car tail)) (substitute-lambda tail))
+        (t (reuse-cons tail (car tail) (substitute-method-tail (cdr tail))))))
+
+(defun substitute-shape (form parts &optional (rest #'substitute-env-functions))
+  "FORM, an operator and its arguments, with the function of PARTS applied to
+the argument in the same place, and REST to each argument after them."
+  (labels ((walk (tail parts)
+             (cond ((atom tail) tail)
+                   ((null parts) (substitute-each tail rest))
+                   (t (reuse-cons tail (funcall (car parts) (car tail)) (walk (cdr tail) (cdr parts)))))))
+    (reuse-cons form (car form) (walk (cdr form) parts))))
+
+(defun substitute-local-functions (form scope-p)
+  "FLET, LABELS or MACROLET: their names are the local definitions in the
+body, and in the definitions too when SCOPE-P (LABELS)."
+  (let ((names nil) (defs (if (consp (cdr form)) (second form) nil)))
+    (do ((d defs (cdr d))) ((atom d))
+      (when (consp (car d)) (push (caar d) names)))
+    (flet ((subst-defs (defs)
+             (substitute-each defs (lambda (d)
+                                     (if (consp d) (reuse-cons d (car d) (substitute-lambda (cdr d))) d)))))
+      (if (atom (cdr form))
+          form
+          (let ((defs (let ((*unsubstituted* (if scope-p (append names *unsubstituted*) *unsubstituted*)))
+                        (subst-defs (second form))))
+                (*unsubstituted* (append names *unsubstituted*)))
+            (reuse-cons form (car form) (reuse-cons (cdr form) defs (substitute-forms (cddr form)))))))))
+
+(defun substitute-operator-form (form)
+  "FORM, whose operator is a symbol that is not replaced."
+  (let ((keep #'identity))
+    (case (car form)
+      (lambda (reuse-cons form (car form) (substitute-lambda (cdr form))))
+      ((let let* prog prog* symbol-macrolet handler-bind)
+       (substitute-shape form (list #'substitute-bindings)))
+      ((flet macrolet) (substitute-local-functions form nil))
+      (labels (substitute-local-functions form t))
+      (destructuring-bind
+       (substitute-shape form (list #'substitute-lambda-list #'substitute-env-functions)))
+      ((multiple-value-bind with-slots with-accessors)
+       (substitute-shape form (list keep #'substitute-env-functions)))
+      ((do do*) (substitute-shape form (list #'substitute-bindings #'substitute-forms)))
+      ((dolist dotimes) (substitute-shape form (list #'substitute-binding)))
+      ((defun defmacro define-compiler-macro deftype)
+       (if (consp (cdr form))
+           (reuse-cons form (car form) (reuse-cons (cdr form) (second form) (substitute-lambda (cddr form))))
+           form))
+      (defmethod
+       (if (consp (cdr form))
+           (reuse-cons form (car form) (reuse-cons (cdr form) (second form) (substitute-method-tail (cddr form))))
+           form))
+      (defgeneric
+       (substitute-shape form (list keep keep)
+                         (lambda (option)
+                           (if (and (consp option) (eq (car option) :method))
+                               (reuse-cons option (car option) (substitute-method-tail (cdr option)))
+                               option))))
+      ((case ecase ccase typecase etypecase ctypecase)
+       (substitute-shape form (list #'substitute-env-functions)
+                         (lambda (clause) (if (consp clause) (substitute-after clause 1) clause))))
+      (cond (substitute-shape form nil #'substitute-forms))
+      ((handler-case restart-case)
+       (substitute-shape form (list #'substitute-env-functions)
+                         (lambda (clause) (if (consp clause) (substitute-after clause 2) clause))))
+      (defstruct (substitute-shape form (list keep) #'substitute-binding))
+      ((defclass define-condition)
+       (substitute-shape form (list keep keep #'substitute-bindings)))
+      (the (substitute-shape form (list keep)))
+      (declare form)
+      (t (reuse-cons form (car form) (substitute-forms (cdr form)))))))
+
 (defun substitute-env-functions (form)
-  "Replace calls (and #') of the functions in *ENV-FUNCTION-SUBSTITUTIONS*,
-leaving quoted data alone."
+  "Replace calls (and #') of the functions in *SUBSTITUTIONS* (by default
+*ENV-FUNCTION-SUBSTITUTIONS*), leaving quoted data alone."
   (cond ((atom form) form)
         ((eq (car form) 'quote) form)
         ;; a backquote template is data except where it is unquoted
         ((eq (car form) 'clysm-sys::quasiquote)
          (let ((template (substitute-in-template (second form) 1)))
            (if (eq template (second form)) form (list (car form) template))))
-        ((and (eq (car form) 'function) (consp (cdr form)) (symbolp (second form)))
-         (let ((e (assoc (second form) (or *substitutions* *env-function-substitutions*))))
-           (if e (list 'function (cdr e)) form)))
-        (t (let ((e (and (symbolp (car form)) (assoc (car form) (or *substitutions* *env-function-substitutions*)))))
-             (reuse-cons form
-                         (if e (cdr e) (substitute-env-functions (car form)))
-                         (labels ((walk (tail)
-                                    (if (consp tail)
-                                        (reuse-cons tail (substitute-env-functions (car tail)) (walk (cdr tail)))
-                                        tail)))
-                           (walk (cdr form))))))))
+        ((eq (car form) 'function)
+         (let ((f (if (consp (cdr form)) (second form) nil)))
+           (cond ((symbolp f)
+                  (let ((s (substitution f))) (if s (list 'function s) form)))
+                 ((and (consp f) (eq (car f) 'lambda))
+                  (reuse-cons form (car form) (reuse-cons (cdr form) (substitute-env-functions f) (cddr form))))
+                 (t form))))
+        ((substitution (car form))
+         (reuse-cons form (substitution (car form)) (substitute-forms (cdr form))))
+        ((symbolp (car form)) (substitute-operator-form form))
+        ;; ((LAMBDA ...) ARG...)
+        (t (reuse-cons form (substitute-env-functions (car form)) (substitute-forms (cdr form))))))
 
 (defun substitute-in-template (x depth)
   (cond ((atom x) x)
