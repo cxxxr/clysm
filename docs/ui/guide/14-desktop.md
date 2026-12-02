@@ -4,6 +4,8 @@
 
 同じプログラムを、Electron を使ったデスクトップアプリケーションとして動かせます。
 
+Electron も Node.js も使わず、Clairn のエンジンで描く1つの実行ファイルにすることもできます。そちらは [ネイティブのデスクトップアプリケーション（Clairn）](18-native.md) を見てください。
+
 ## 14.1 仕組み
 
 `ui/electron/` は、アプリケーションに固有のものを何も含まない Electron の殻です。`main.js` がウィンドウを開いてページ（`index.html`）を表示し、`preload.js` がページに `desktop` オブジェクトを渡します。プログラムの側では `ui/desktop.lisp` が、`desktop` があればバックエンドを `desktop-backend` にします。
