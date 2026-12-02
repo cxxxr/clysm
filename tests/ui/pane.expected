@@ -1072,3 +1072,32 @@ Home: 0, scrolled: ((:CALL :DIV "scrollTo" 0 0))
 -- after Home: 12 rows, "0" .. "11", body "margin:0;padding:0px 0 0 0;height:12500px;box-sizing:border-box"
 ArrowDown 4 times: 4, scrolled: ((:CALL :DIV "scrollTo" 0 25))
 clicked: 2
+displayed: "Notes" 800 x 600, icon "notes.png"
+main: T
+confirm "Notes"
+quit-application :confirm t => NIL
+still there: T
+confirm "Notes"
+confirm "Notes"
+destroyed "Notes"
+end-application
+gone: T, main: NIL
+displayed: "Notes" 800 x 600, icon "notes.png"
+asked globally
+refused: NIL
+confirm "Notes"
+destroyed "Notes"
+end-application
+quit-interface: T
+displayed: "Notes" 800 x 600, icon "notes.png"
+destroyed "Notes"
+end-application
+forced: T
+displayed: "Notes" 800 x 600, icon "notes.png"
+destroyed "Notes"
+end-application
+quit-application: T
+returned: NIL
+start: "/tmp/a.txt"
+answers: (("/tmp/a.txt") (("/tmp/b.txt")) (NIL))
+read: "hello" NIL

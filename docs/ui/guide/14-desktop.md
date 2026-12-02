@@ -14,7 +14,7 @@
 | `(desktop-p)` | 偽 | 真 |
 | メニューバー | ページの上部（`:menu-bar` を指定したとき） | アプリケーションのメニューバー |
 | エラーのリスタート | ページ内のダイアログ | ネイティブのメッセージボックス |
-| ファイル | `prompt-for-file` で読むだけ | 読み書き、ネイティブのダイアログ |
+| ファイル | メモリの中、パスを入力するダイアログ | 読み書き、ネイティブのダイアログ |
 
 `desktop.lisp` はブラウザでは何もしないので、両方で動かすプログラムは常に `desktop.lisp` と一緒にコンパイルしてかまいません。`(desktop-p)` で分岐できます。
 
@@ -66,27 +66,25 @@ $ (cd build-desktop && npm start)
 
 ## 14.4 ファイルとダイアログ
 
+ファイルの関数（`read-file`、`write-file`、`choose-file-to-open`、`choose-file-to-save`、`choose-directory`）は、どのバックエンドでも使えます（[ダイアログ](09-dialogs.md)）。デスクトップ版では、ファイルを実際に読み書きし、ダイアログは Electron のネイティブのものです。ほかにデスクトップ版だけの関数があります。
+
 | 関数 | 意味 |
 |---|---|
-| `(read-file path)` | テキストファイルの中身。読めなければ `nil` |
-| `(write-file path text)` | ファイルに書く。書けなければ `desktop-file-error` を通知 |
 | `(user-data-file name)` | アプリケーション用のデータのディレクトリにあるファイル `name` のパス |
-| `(choose-file-to-open &key title filters)` | 開くファイルを選ばせ、パスを返す（キャンセルなら `nil`） |
-| `(choose-directory &key title)` | フォルダを選ばせ、パスを返す（キャンセルなら `nil`） |
-| `(choose-file-to-save &key title default-name filters)` | 保存するファイルの名前を選ばせ、パスを返す |
 | `(message-box message &key detail buttons type cancel)` | メッセージボックス。押されたボタンの番号を返す |
 | `(add-recent-document path)` | 最近使ったファイルに加える |
 
-これらのダイアログは、ブラウザのダイアログと違って答えを返すまで待ちます（Electron の同期呼び出しです）。`filters` は `(("TODO リスト" "json") ("テキスト" "txt" "md"))` の形です。
+デスクトップ版のダイアログは、ブラウザのダイアログと違って答えを返すまで待ちます（Electron の同期呼び出しです）。選ばれたパスを継続に渡し、返り値としても返します（ほかのバックエンドでは `nil` を返すので、両方で動かすプログラムは `:continuation` を使ってください）。`quit-application` は Electron のアプリケーションを終えます（[ウィンドウ](12-windows.md)）。
 
 ```lisp
 (define-command (save-as :menu "ファイル" :label "名前を付けて保存…" :key "CmdOrCtrl+Shift+S"
                          :enabled (desktop-p))
     ()
-  (let ((path (choose-file-to-save :default-name "notes.txt" :filters '(("テキスト" "txt")))))
-    (when path
-      (restart-case (write-file path *text*)
-        (retry () :report "もう一度保存する" (save-as))))))
+  (choose-file-to-save :default-name "notes.txt" :filters '(("テキスト" "txt"))
+                       :continuation (lambda (path)
+                                       (when path
+                                         (restart-case (write-file path *text*)
+                                           (retry () :report "もう一度保存する" (save-as)))))))
 ```
 
 書き込みに失敗すると `desktop-file-error` が通知され、リスタート（「もう一度保存する」とキャンセル）を選ぶメッセージボックスが出ます。

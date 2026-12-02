@@ -31,6 +31,23 @@ registered, in the image that builds a native program); ADDRESS."
           mailbox-fd mailbox-send mailbox-receive)
         (find-package "SYSTEM"))
 
+;;; The environment and the end of the program, for programs (in every
+;;; image: natively they call the C library, on Node.js its process).
+(export '(getenv exit) (find-package "SYSTEM"))
+
+(defun getenv (name)
+  "The value of the environment variable NAME (a string), or NIL if it is not set."
+  (%getenv name))
+
+(defun exit (&key (code 0) abort)
+  "End the program with the exit status CODE (an integer from 0 to 255).
+Unless ABORT is true, the output of *STANDARD-OUTPUT* and *ERROR-OUTPUT* is
+finished first.  Does not return."
+  (unless abort
+    (ignore-errors (finish-output *standard-output*))
+    (ignore-errors (finish-output *error-output*)))
+  (%exit code))
+
 
 #+clysm-native
 (progn

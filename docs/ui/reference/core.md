@@ -4,7 +4,7 @@
 
 **Contents**
 
-- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`write-clipboard`](#write-clipboard), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
+- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`end-application`](#end-application), [`interface-displayed`](#interface-displayed), [`choose-file-name`](#choose-file-name), [`backend-read-file`](#backend-read-file), [`backend-write-file`](#backend-write-file), [`write-clipboard`](#write-clipboard), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
 - Errors: the user chooses a restart: [`choose-restart`](#choose-restart), [`*error-message-function*`](#xerror-message-functionx), [`*paste-function*`](#xpaste-functionx), [`*restart-chooser*`](#xrestart-chooserx), [`*abort-label*`](#xabort-labelx), [`call-with-error-dialog`](#call-with-error-dialog), [`with-error-dialog`](#with-error-dialog)
 - Observers: what runs again when the state it read changes: [`mounted`](#mounted), [`unmounted`](#unmounted), [`flush`](#flush), [`autorun`](#autorun), [`stop`](#stop)
 - Models: classes whose slots are observed: [`model-class`](#model-class), [`model`](#model), [`computed`](#computed), [`computed`](#computed), [`binding`](#binding), [`defmodel`](#defmodel), [`defstate`](#defstate)
@@ -396,6 +396,77 @@ menu bar.
 Let the user choose a file to read (`accept`: what kinds, like
 ".json,.txt") and call `continuation` with its name and its text, or with `nil`
 and `nil` if none was chosen.
+
+
+<a id="end-application"></a>
+### end-application
+
+*Generic function*
+
+```lisp
+(end-application backend)
+```
+
+End the application (`quit-application`): in a program with a window
+of its own, close it.
+
+
+<a id="interface-displayed"></a>
+### interface-displayed
+
+*Generic function*
+
+```lisp
+(interface-displayed backend interface container)
+```
+
+`interface` has been shown in `container` (`display`, not in a window
+above the application).  True if it is the main window of the application:
+the backend gives its window of the system the interface's size
+(`interface-best-width`...), minimum size (`pane-min-width`...) and icon, and
+closing that window quits the application (`quit-application` with `:confirm` T).
+
+
+<a id="choose-file-name"></a>
+### choose-file-name
+
+*Generic function*
+
+```lisp
+(choose-file-name backend continuation &key operation title filters directory default-name many)
+```
+
+Let the user choose a file — `operation` `:open` (an existing one),
+`:save` (a name to write to) or `:directory` — and call `continuation` with its path,
+or `nil` (a list of paths with `many`).  The default asks for the path in a
+dialog of the application (`prompt-for-string`); a backend uses the dialogs of
+the system.  It may return the answer too, where it waits for it.
+
+
+<a id="backend-read-file"></a>
+### backend-read-file
+
+*Generic function*
+
+```lisp
+(backend-read-file backend path)
+```
+
+The text (`utf-8`) of the file `path`, or `nil` if it cannot be read
+(`read-file`).  The default keeps files in memory, for this run.
+
+
+<a id="backend-write-file"></a>
+### backend-write-file
+
+*Generic function*
+
+```lisp
+(backend-write-file backend path text)
+```
+
+Write `text` to the file `path` (`write-file`): `nil`, or a string that
+says why it could not be written.
 
 
 <a id="write-clipboard"></a>

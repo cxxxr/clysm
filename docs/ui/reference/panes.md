@@ -15,7 +15,7 @@
 - Menus (the :MENUS and :MENU-BAR of DEFINE-INTERFACE): [`menu`](#menu), [`menu-entry`](#menu-entry), [`interface-menus`](#interface-menus), [`*interfaces*`](#xinterfacesx)
 - Layouts: [`layout`](#layout), [`column-layout`](#column-layout), [`row-layout`](#row-layout), [`grid-layout`](#grid-layout), [`switchable-layout`](#switchable-layout), [`tab-layout`](#tab-layout)
 - More panes: [`password-pane`](#password-pane), [`editor-pane`](#editor-pane), [`radio-button`](#radio-button), [`push-button-panel`](#push-button-panel), [`text-input-choice`](#text-input-choice), [`browser-pane`](#browser-pane), [`image-pane`](#image-pane), [`color-pane`](#color-pane), [`simple-layout`](#simple-layout), [`pinboard-layout`](#pinboard-layout), [`docking-layout`](#docking-layout)
-- Interfaces: [`interface`](#interface), [`interface-title`](#interface-title), [`(setf interface-title)`](#interface-title), [`find-pane`](#find-pane), [`define-interface`](#define-interface), [`window`](#window), [`interface-window`](#interface-window), [`raise-interface`](#raise-interface), [`cascade-windows`](#cascade-windows), [`tile-windows`](#tile-windows), [`display`](#display), [`contain`](#contain), [`quit-interface`](#quit-interface)
+- Interfaces: [`interface`](#interface), [`interface-title`](#interface-title), [`(setf interface-title)`](#interface-title), [`find-pane`](#find-pane), [`define-interface`](#define-interface), [`window`](#window), [`interface-window`](#interface-window), [`raise-interface`](#raise-interface), [`cascade-windows`](#cascade-windows), [`tile-windows`](#tile-windows), [`display`](#display), [`contain`](#contain), [`quit-interface`](#quit-interface), [`*confirm-quit-function*`](#xconfirm-quit-functionx), [`quit-application`](#quit-application)
 
 ## Panes
 
@@ -940,6 +940,11 @@ A window: panes in a layout, with a title.  See `define-interface`.
 | menu-bar | `:menu-bar` | `nil` | [`interface-menu-bar`](#interface) | true to show the menus of the commands above the layout (in the desktop application they are in its menu bar instead) |
 | command-table | `:command-table` | `nil` | [`interface-command-table`](#interface) | the name of a command table: its commands are offered (menus, keys) while the interface is on the screen |
 | destroy-callback | `:destroy-callback` | `nil` | [`interface-destroy-callback`](#interface) | called with the interface when it is taken off the screen |
+| confirm-destroy-function | `:confirm-destroy-function` | `nil` | [`interface-confirm-destroy-function`](#interface) | `nil`, or a function of the interface called before it is taken off the screen (`quit-interface`, the close button of its window): it is taken off only if that returns true |
+| best-width | `:best-width` | `nil` | [`interface-best-width`](#interface) | the size in pixels its window of the system has at first (`nil`: the backend's), where the backend gives it one (Clairn's) |
+| best-height | `:best-height` | `nil` | [`interface-best-height`](#interface) | (as `best-width`, its height) |
+| icon | `:icon` | `nil` | [`interface-icon`](#interface) | `nil`, or the path of an image file (`png`) that is the icon of its window of the system |
+| main |  | `nil` | [`interface-main`](#interface) | true while it is the main window of the application (`interface-displayed`) |
 | pointer-documentation | `:pointer-documentation` | `nil` | [`interface-pointer-documentation`](#interface) | true to show, below the layout, what the pointer can do where it is |
 
 Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
@@ -1114,7 +1119,40 @@ return the interface.
 *Function*
 
 ```lisp
-(quit-interface interface)
+(quit-interface interface &key force)
 ```
 
-Take `interface` (or the interface of a pane) off the screen.
+Take `interface` (or the interface of a pane) off the screen, unless its
+`interface-confirm-destroy-function` (called unless `force` is true) returns
+false; true if it was taken off.  When it was the main window of the
+application (see `interface-displayed`), the application ends (`end-application`).
+
+
+<a id="xconfirm-quit-functionx"></a>
+### *confirm-quit-function*
+
+*Variable*
+
+Initial value: `nil`
+
+`nil`, or a function of no arguments that `quit-application` with `:confirm`
+true calls first: the application ends only if it returns true.
+
+
+<a id="quit-application"></a>
+### quit-application
+
+*Function*
+
+```lisp
+(quit-application &key confirm)
+```
+
+End the application: take every interface off the screen (calling their
+destroy callbacks), then the backend ends the program (`end-application`; in
+Clairn's the window closes and `run-application` returns).  With `confirm` true
+(as when the user closes the window of the application), first ask
+`*confirm-quit-function*` and the `interface-confirm-destroy-function` of each
+interface: if one returns false, nothing happens.  A confirm function that
+asks the user in a dialog returns false and, if the answer is to quit, calls
+`quit-application` (without `confirm`) itself.  True if the application ends.

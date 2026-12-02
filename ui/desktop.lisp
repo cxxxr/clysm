@@ -23,26 +23,15 @@ desktop.lisp makes it *BACKEND* when the program runs there."))
 
 ;;; files
 
-(define-condition desktop-file-error (error)
-  (;; the file
-   (path :initarg :path :reader desktop-file-error-path)
-   ;; why it could not be written
-   (message :initarg :message :reader desktop-file-error-message))
-  (:documentation "Signalled by WRITE-FILE when a file cannot be written.")
-  (:report (lambda (condition stream)
-             (format stream "~A: ~A" (desktop-file-error-path condition)
-                     (desktop-file-error-message condition)))))
-
-(defun read-file (path)
-  "The contents of the text file PATH, or NIL if it cannot be read."
+(defmethod backend-read-file ((backend desktop-backend) path)
   (desktop-call "readFile" path))
 
-(defun write-file (path text)
-  "Write TEXT to the file PATH; signal DESKTOP-FILE-ERROR if that fails."
+(defmethod backend-write-file ((backend desktop-backend) path text)
   (let ((message (desktop-call "writeFile" path text)))
-    (when (stringp message)
-      (error 'desktop-file-error :path path :message message))
-    path))
+    (and (stringp message) message)))
+
+(defmethod end-application ((backend desktop-backend))
+  (desktop-call "quit"))
 
 (defun user-data-file (name)
   "The path of the file NAME in the directory for the application's own data."
@@ -78,19 +67,20 @@ application in the dock or the task bar)."
   (mapcar (lambda (filter) (js:object "name" (car filter) "extensions" (cdr filter)))
           filters))
 
-(defun choose-file-to-open (&key title filters)
-  "Ask for a file to open; FILTERS is a list of (name extension...).
-Return its path, or NIL."
-  (desktop-call "openDialog" (js:object "title" title "filters" (file-filters filters))))
-
-(defun choose-directory (&key title)
-  "Ask for a directory (folder); return its path, or NIL."
-  (desktop-call "openDialog" (js:object "title" title "directory" t)))
-
-(defun choose-file-to-save (&key title default-name filters)
-  "Ask for a file name to save to; return the path, or NIL."
-  (desktop-call "saveDialog" (js:object "title" title "defaultName" default-name
-                                        "filters" (file-filters filters))))
+(defmethod choose-file-name ((backend desktop-backend) continuation
+                             &key operation title filters directory default-name many)
+  ;; (the shell waits for the answer)
+  (let* ((path (ecase operation
+                 (:open (desktop-call "openDialog" (js:object "title" title "filters" (file-filters filters)
+                                                              "defaultPath" directory)))
+                 (:directory (desktop-call "openDialog" (js:object "title" title "directory" t
+                                                                   "defaultPath" directory)))
+                 (:save (desktop-call "saveDialog" (js:object "title" title "defaultName" default-name
+                                                              "defaultPath" directory
+                                                              "filters" (file-filters filters))))))
+         (answer (and (stringp path) (if many (list path) path))))
+    (funcall continuation answer)
+    answer))
 
 (defun message-box (message &key detail (buttons '("OK")) (type "info") (cancel (1- (length buttons))))
   "Show MESSAGE (and DETAIL) with BUTTONS; return the index of the chosen

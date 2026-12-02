@@ -77,13 +77,14 @@ const api = {
     const files = dialog.showOpenDialogSync(win, {
       title: o.title || undefined, properties: [o.directory ? 'openDirectory' : 'openFile'],
       filters: o.directory ? undefined : filters(o.filters),
+      defaultPath: o.defaultPath || undefined,
     });
     return files ? files[0] : null;
   },
   saveDialog(o) {
     return dialog.showSaveDialogSync(win, {
       title: o.title || undefined, filters: filters(o.filters),
-      defaultPath: path.join(app.getPath('documents'), o.defaultName || ''),
+      defaultPath: path.join(o.defaultPath || app.getPath('documents'), o.defaultName || ''),
     }) || null;
   },
   messageBox(o) {

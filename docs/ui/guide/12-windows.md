@@ -42,7 +42,7 @@
 | `(raise-interface interface)` | 一番上にする |
 | `(tile-windows)` | ウィンドウを並べて画面を埋める |
 | `(cascade-windows)` | ウィンドウを少しずつずらして重ねる |
-| `(quit-interface interface)` | 閉じる |
+| `(quit-interface interface)` | 閉じる（`:confirm-destroy-function` が偽を返せば閉じない） |
 | `*windows*` | 開いているウィンドウのリスト |
 
 ```lisp
@@ -81,3 +81,48 @@
 | 答え（継続） | なし | あり | あり |
 
 デスクトップ版でも、ウィンドウはアプリケーションのウィンドウの中に開きます（OS の別ウィンドウにはなりません）。
+
+## 12.5 アプリケーションのウィンドウ
+
+ここまでのウィンドウはページ（アプリケーションのウィンドウ）の中に開きます。アプリケーションそのもののウィンドウ（OS のウィンドウ）は、ページに表示したインターフェース（`display` の `container` が既定の `"#app"`）が受け持ちます。これを**メインのインターフェース**と呼び、`interface-main` が真になります。
+
+| 初期化引数 | 意味 |
+|---|---|
+| `:title` | OS のウィンドウのタイトル（日本語も使えます） |
+| `:best-width`、`:best-height` | 最初のウィンドウの大きさ（ピクセル） |
+| `:min-width`、`:min-height` | ウィンドウをこれより小さくできなくなります |
+| `:icon` | ウィンドウのアイコンにする PNG ファイルのパス |
+| `:confirm-destroy-function` | 閉じる前にインターフェースを引数に呼ばれる関数。偽を返すと閉じません |
+
+大きさ、最小の大きさ、アイコンは、Clairn のネイティブ描画で OS のウィンドウに付きます（ブラウザではタイトルだけです）。
+
+### 終わり方
+
+| 関数・変数 | 意味 |
+|---|---|
+| `(quit-application &key confirm)` | すべてのインターフェースを閉じ（`:destroy-callback` が呼ばれます）、アプリケーションを終えます。`:confirm` が真なら、先に確かめる関数に聞きます |
+| `*confirm-quit-function*` | `nil` か、引数のない関数。`quit-application :confirm t` が最初に呼び、偽なら終えません |
+| `(quit-interface interface &key force)` | インターフェースを閉じます。`:force` が偽なら `:confirm-destroy-function` に聞きます。メインのインターフェースを閉じると、アプリケーションも終わります |
+
+ユーザーが OS のウィンドウの閉じるボタンを押す（ウィンドウマネージャが閉じるように求める）と、`(quit-application :confirm t)` が呼ばれます。すぐには終わりません。
+
+確かめる関数は、その場で答えを返すか、ダイアログで聞くこともできます。ダイアログの答えは後で来るので、関数はまず偽を返して終わるのを止め、終えると決まったら自分で `quit-application`（`:confirm` なし）を呼びます。
+
+```lisp
+(defun ask-unsaved (interface)
+  (if (not (dirty-p))
+      t
+      (progn
+        (display-dialog (make-instance 'unsaved-dialog)
+                        :continuation (lambda (answer)
+                                        (case answer
+                                          (:save (save-all) (quit-application))
+                                          (:discard (quit-application)))))
+        nil)))
+
+(display (make-instance 'notes :title "Notes" :best-width 1100 :best-height 720
+                               :min-width 640 :min-height 400 :icon "notes.png"
+                               :confirm-destroy-function #'ask-unsaved))
+```
+
+メニューの「終了」も `(quit-application :confirm t)` を呼ぶと、閉じるボタンと同じに確かめられます。Clairn のネイティブ描画では、アプリケーションが終わるとウィンドウが閉じ、`run-application` が戻ります。デスクトップ版（Electron）では Electron のアプリケーションが終わります。

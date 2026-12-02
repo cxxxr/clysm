@@ -238,6 +238,92 @@ NIL; OK is enabled while OK-CHECK, a function of that value, returns true."
 NIL and NIL."
   (choose-file *backend* (or continuation (constantly nil)) :accept accept))
 
+;;; files: their names chosen by the user, their texts
+
+(defun choose-file-to-open (&key continuation title filters directory many)
+  "Let the user choose a file to open, in DIRECTORY; FILTERS is a list of
+\(name extension...).  CONTINUATION is called with its path, or NIL (with
+MANY, a list of paths).  Where the backend waits for the answer (the
+desktop application), it is also returned; otherwise NIL is returned and the
+answer comes later (Clairn's dialogs of the system)."
+  (choose-file-name *backend* (or continuation (constantly nil))
+                    :operation :open :title title :filters filters :directory directory :many many))
+
+(defun choose-file-to-save (&key continuation title filters directory default-name)
+  "Let the user choose a file name to save to (DEFAULT-NAME at first);
+CONTINUATION is called with the path, or NIL.  Returned as by CHOOSE-FILE-TO-OPEN."
+  (choose-file-name *backend* (or continuation (constantly nil))
+                    :operation :save :title title :filters filters :directory directory
+                    :default-name default-name))
+
+(defun choose-directory (&key continuation title directory)
+  "Let the user choose a directory (folder); CONTINUATION is called with its
+path, or NIL.  Returned as by CHOOSE-FILE-TO-OPEN."
+  (choose-file-name *backend* (or continuation (constantly nil))
+                    :operation :directory :title title :directory directory))
+
+(defmethod choose-file-name (backend continuation &key operation title filters directory
+                                                       default-name many)
+  (declare (ignore backend filters))
+  (prompt-for-file-name :continuation continuation :operation operation :title title
+                        :directory directory :default-name default-name :many many))
+
+(defun prompt-for-file-name (&key continuation (operation :open) title directory default-name many)
+  "Ask for the path of a file in a dialog of the application where the user
+types it (DIRECTORY and DEFAULT-NAME at first): what CHOOSE-FILE-NAME does
+where the backend has no dialog of the system.  OPERATION and CONTINUATION
+as for CHOOSE-FILE-NAME."
+  (let ((start (concatenate 'string (or directory "")
+                            (if (and directory (plusp (length directory))
+                                     (char/= (char directory (1- (length directory))) #\/)
+                                     default-name)
+                                "/" "")
+                            (or default-name ""))))
+    (prompt-for-string (ecase operation
+                         (:open "File to open:")
+                         (:save "Save to the file:")
+                         (:directory "Directory:"))
+                       :title (or title (ecase operation
+                                          (:open "Open") (:save "Save") (:directory "Directory")))
+                       :text start
+                       :ok-check (lambda (string) (plusp (length string)))
+                       :continuation (lambda (path ok)
+                                       (when continuation
+                                         (funcall continuation
+                                                  (and ok (if many (list path) path))))))
+    nil))
+
+(define-condition desktop-file-error (error)
+  (;; the file
+   (path :initarg :path :reader desktop-file-error-path)
+   ;; why it could not be written
+   (message :initarg :message :reader desktop-file-error-message))
+  (:documentation "Signalled by WRITE-FILE when a file cannot be written.")
+  (:report (lambda (condition stream)
+             (format stream "~A: ~A" (desktop-file-error-path condition)
+                     (desktop-file-error-message condition)))))
+
+(defun read-file (path)
+  "The contents of the text file PATH, or NIL if it cannot be read."
+  (backend-read-file *backend* path))
+
+(defun write-file (path text)
+  "Write TEXT to the file PATH; signal DESKTOP-FILE-ERROR if that fails.
+Return PATH."
+  (let ((message (backend-write-file *backend* path text)))
+    (when (stringp message)
+      (error 'desktop-file-error :path path :message message))
+    path))
+
+(defvar *memory-files* (make-hash-table :test 'equal))
+
+(defmethod backend-read-file (backend path)
+  (values (gethash path *memory-files*)))
+
+(defmethod backend-write-file (backend path text)
+  (setf (gethash path *memory-files*) text)
+  nil)
+
 (defun set-clipboard (text)
   "Put the string TEXT on the clipboard."
   (write-clipboard *backend* text))

@@ -67,7 +67,10 @@
    "LAYOUT" "LAYOUT-DESCRIPTION" "LAYOUT-RATIOS" "COLUMN-LAYOUT" "ROW-LAYOUT" "GRID-LAYOUT"
    "TAB-LAYOUT" "SWITCHABLE-LAYOUT" "SWITCHABLE-LAYOUT-VISIBLE-CHILD"
    "INTERFACE" "DEFINE-INTERFACE" "INTERFACE-TITLE" "INTERFACE-LAYOUT" "INTERFACE-MENU-BAR"
-   "DISPLAY" "CONTAIN" "QUIT-INTERFACE" "FIND-PANE" "INTERFACE-COMMAND-TABLE"
+   "DISPLAY" "CONTAIN" "QUIT-INTERFACE" "QUIT-APPLICATION" "*CONFIRM-QUIT-FUNCTION*"
+   "INTERFACE-CONFIRM-DESTROY-FUNCTION" "INTERFACE-BEST-WIDTH" "INTERFACE-BEST-HEIGHT"
+   "INTERFACE-ICON" "INTERFACE-MAIN" "END-APPLICATION" "INTERFACE-DISPLAYED" "CHOOSE-FILE-NAME" "PROMPT-FOR-FILE-NAME"
+   "BACKEND-READ-FILE" "BACKEND-WRITE-FILE" "FIND-PANE" "INTERFACE-COMMAND-TABLE"
    "LIST-PANEL-SORT-COLUMN" "LIST-PANEL-SORT-DESCENDING" "LIST-PANEL-FILTER"
    ;; more accessors of the panes
    "CALLBACKS" "PANE-CALLBACK-TYPE" "RANGE" "WINDOW" "WINDOW-INTERFACE" "PANE-TITLE-POSITION" "PANE-MIN-WIDTH" "PANE-MIN-HEIGHT"
@@ -217,6 +220,30 @@ menu bar."))
   (:documentation "Let the user choose a file to read (ACCEPT: what kinds, like
 \".json,.txt\") and call CONTINUATION with its name and its text, or with NIL
 and NIL if none was chosen."))
+(defgeneric end-application (backend)
+  (:documentation "End the application (QUIT-APPLICATION): in a program with a window
+of its own, close it.")
+  (:method (backend) nil))
+(defgeneric interface-displayed (backend interface container)
+  (:documentation "INTERFACE has been shown in CONTAINER (DISPLAY, not in a window
+above the application).  True if it is the main window of the application:
+the backend gives its window of the system the interface's size
+\(INTERFACE-BEST-WIDTH...), minimum size (PANE-MIN-WIDTH...) and icon, and
+closing that window quits the application (QUIT-APPLICATION with :CONFIRM T).")
+  (:method (backend interface container) nil))
+(defgeneric choose-file-name (backend continuation &key operation title filters directory
+                                                        default-name many)
+  (:documentation "Let the user choose a file — OPERATION :OPEN (an existing one),
+:SAVE (a name to write to) or :DIRECTORY — and call CONTINUATION with its path,
+or NIL (a list of paths with MANY).  The default asks for the path in a
+dialog of the application (PROMPT-FOR-STRING); a backend uses the dialogs of
+the system.  It may return the answer too, where it waits for it."))
+(defgeneric backend-read-file (backend path)
+  (:documentation "The text (UTF-8) of the file PATH, or NIL if it cannot be read
+\(READ-FILE).  The default keeps files in memory, for this run."))
+(defgeneric backend-write-file (backend path text)
+  (:documentation "Write TEXT to the file PATH (WRITE-FILE): NIL, or a string that
+says why it could not be written."))
 (defgeneric write-clipboard (backend text)
   (:documentation "Put TEXT on the clipboard."))
 ;;; What an application keeps between its runs: texts by name.  In a
