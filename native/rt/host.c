@@ -27,9 +27,9 @@ void rt_host_init(int argc, char **argv) {
  * and at exit
  * ------------------------------------------------------------------ */
 
-static char obuf[1 << 16];
-static size_t olen;
-static int ofd = 1;
+static _Thread_local char obuf[1 << 16];
+static _Thread_local size_t olen;
+static _Thread_local int ofd = 1;
 
 static void write_all(int fd, const char *p, size_t n) {
   while (n) {
@@ -43,9 +43,11 @@ void rt_flush_output(void) {
   if (olen) { write_all(ofd, obuf, olen); olen = 0; }
 }
 
+void imp_env_flush(void);
+
 static void put_octet(int fd, u8 c) {
-  if (fd != ofd) { rt_flush_output(); ofd = fd; }
-  if (olen == sizeof obuf) rt_flush_output();
+  if (fd != ofd) { imp_env_flush(); ofd = fd; }
+  if (olen == sizeof obuf) imp_env_flush();
   obuf[olen++] = (char)c;
 }
 
@@ -68,10 +70,15 @@ void imp_env_write_char(u32 fd, u32 code) {
   size_t n = utf8_encode(code, o);
   int f = fd == 2 ? 2 : 1;
   for (size_t i = 0; i < n; i++) put_octet(f, o[i]);
-  if (f == 2 || (interactive && code == '\n')) rt_flush_output();
+  if (f == 2 || (interactive && code == '\n')) imp_env_flush();
 }
 
-void imp_env_flush(void) { rt_flush_output(); }
+void imp_env_flush(void) {
+  jmp_buf saved;
+  RT_FOREIGN_ENTER(saved);
+  rt_flush_output();
+  rt_resume();
+}
 
 /* ------------------------------------------------------------------
  * Input
@@ -85,7 +92,10 @@ static int read_octet(void) {
   if (ipos < ilen) return ibuf[ipos++];
   if (ieof) return -1;
   for (;;) {
+    jmp_buf saved;
+    RT_FOREIGN_ENTER(saved);
     ssize_t n = read(0, ibuf, sizeof ibuf);
+    rt_resume();
     if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
     if (n <= 0) { ieof = 1; return -1; }
     ilen = (size_t)n; ipos = 0;
@@ -94,7 +104,7 @@ static int read_octet(void) {
 }
 
 u32 imp_env_read_char(void) {
-  rt_flush_output();
+  imp_env_flush();
   int b = read_octet();
   if (b < 0) return (u32)-1;
   if (b < 0x80) return (u32)b;
@@ -114,8 +124,8 @@ void imp_env_exit(u32 code) {
  * put_char_buf; a file read is in the character buffer, read with get_char
  * ------------------------------------------------------------------ */
 
-static u32 *name_buf, *write_buf, *char_buf;
-static size_t name_len, name_cap, write_len, char_len;
+static _Thread_local u32 *name_buf, *write_buf, *char_buf;
+static _Thread_local size_t name_len, name_cap, write_len, char_len;
 
 void imp_env_put_char_buf(u32 c) {
   if ((i32)c < 0) {
@@ -141,7 +151,7 @@ static char *utf8_of(const u32 *s, size_t n) {
   return o;
 }
 
-u32 imp_env_file_open(u32 mode) {
+static u32 file_open(u32 mode) {
   char *name = utf8_of(name_buf, name_len);
   name_len = 0;
   u32 result = (u32)-1;
@@ -198,6 +208,20 @@ u32 imp_env_file_open(u32 mode) {
   return result;
 }
 
+u32 imp_env_file_open(u32 mode) {
+  jmp_buf saved;
+  RT_FOREIGN_ENTER(saved);
+  u32 result = file_open(mode);
+  rt_resume();
+  return result;
+}
+
+void rt_release_file_buffers(void) {
+  free(name_buf);
+  free(write_buf);
+  free(char_buf);
+}
+
 /* ------------------------------------------------------------------
  * The command line, the environment, time
  * ------------------------------------------------------------------ */
@@ -247,7 +271,7 @@ void imp_env_backtrace(u32 fd) {
   (void)fd;
   const char *text = "Backtrace: (not available in a native program)\n";
   for (const char *p = text; *p; p++) put_octet(fd == 2 ? 2 : 1, (u8)*p);
-  rt_flush_output();
+  imp_env_flush();
 }
 
 /* (an object's address is its identity: objects do not move) */

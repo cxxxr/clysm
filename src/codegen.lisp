@@ -1396,7 +1396,7 @@ nothing otherwise (the save was most of GETF's prologue)."
   "Save the binding stack pointer in the local SAVED and bind the symbols of
 BINDINGS, a list of (symbol . local holding the new value), in order."
   (let ((n (length bindings)))
-    (if (or (zerop n) (> n *inline-bind-max*))
+    (if (or (member :clysm-native *target-features*) (zerop n) (> n *inline-bind-max*))
         `(,@(save-bsp-code saved)
           ,@(loop for (sym . tmp) in bindings
                   append `((:global.get ,(sym-global sym)) (:local.get ,tmp) (:call :bind))))
@@ -1429,7 +1429,7 @@ BINDINGS, a list of (symbol . local holding the new value), in order."
 (defun unbind-specials-code (saved symbols)
   "Undo, at the normal exit, the bindings of SYMBOLS made by BIND-SPECIALS-CODE."
   (let ((n (length symbols)))
-    (if (or (zerop n) (> n *inline-bind-max*))
+    (if (or (member :clysm-native *target-features*) (zerop n) (> n *inline-bind-max*))
         (restore-bsp-code saved)
         (let ((st (new-local '(:ref :null :vector))))
           `(,@(bstack-code) (:local.set ,st)

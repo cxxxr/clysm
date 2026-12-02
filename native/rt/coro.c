@@ -20,7 +20,7 @@ typedef struct Coro {
 
 static Coro main_coro;
 static Coro *current;
-extern void *rt_stack_base;
+extern _Thread_local void *rt_stack_base;
 extern void (*rt_scan_other_stacks)(void (*scan)(void *lo, void *hi));
 
 /* the switch: saves the callee-saved registers on this stack, *FROM = its
@@ -126,6 +126,16 @@ void clysm_coro_switch(u64 to) {
   rt_ctx_switch(&from->sp, t->sp);
   /* (back in FROM) */
   from->sp = NULL;
+}
+
+/* Install vector and depth together. A special lookup between two Lisp
+ * calls could otherwise search the new vector using the old depth. */
+void clysm_coro_switch_bindings(u64 handle, R stack, u32 depth) {
+  R dyn = rt_local_roots[0];
+  RT_FLD(R, dyn, 16) = stack;
+  rt_wb(dyn, &RT_FLD(R, dyn, 16), stack);
+  RT_FLD(u32, dyn, 8) = depth;
+  clysm_coro_switch(handle);
 }
 
 /* free the stack of the thread C, which has ended (not the current one) */

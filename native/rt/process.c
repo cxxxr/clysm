@@ -140,8 +140,10 @@ int32_t clysm_fd_ready(int32_t code) {
 /* waits until one of the N CODES is ready, at most TIMEOUT milliseconds
  * (-1: no limit) */
 void clysm_poll_fds(const int32_t *codes, int32_t n, int32_t timeout) {
-  struct pollfd p[64];
-  if (n > 64) n = 64;
+  struct pollfd local[64];
+  struct pollfd *p = n > 64 ? malloc((size_t)n * sizeof *p) : local;
+  if (!p || n < 0) rt_trap("invalid poll set");
   for (int i = 0; i < n; i++) wait_code(codes[i], &p[i]);
   while (poll(p, n, timeout) < 0 && errno == EINTR) {}
+  if (p != local) free(p);
 }

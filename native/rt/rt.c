@@ -11,7 +11,7 @@
 void rt_gc_init(void);
 void rt_flush_output(void);
 void rt_host_init(int argc, char **argv);
-extern void *rt_stack_base;
+extern _Thread_local void *rt_stack_base;
 
 /* ------------------------------------------------------------------
  * Traps
@@ -42,9 +42,9 @@ void rt_missing_import(const char *name) {
  * longjmps to (__builtin_setjmp / __builtin_longjmp: no signal mask)
  * ------------------------------------------------------------------ */
 
-u64 rt_xargs[256];
-RtHandler *rt_handler;
-R rt_exn;
+_Thread_local u64 rt_xargs[256];
+_Thread_local RtHandler *rt_handler;
+_Thread_local R rt_exn;
 
 R rt_make_exn(u32 tag, u32 n) {
   R e = rt_alloc(rt_ntids, 16 + 8 * (u64)n);
@@ -145,8 +145,8 @@ static void install_signals(void) {
 
 static void *run(void *arg) {
   (void)arg;
-  volatile char base = 0;
-  rt_stack_base = (void *)(&base + 64);
+  rt_stack_base = __builtin_frame_address(0);
+  rt_attach_main();
   install_signals();
   rt_init_globals();
   rt_run_start();

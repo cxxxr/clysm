@@ -12,7 +12,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 
-static char net_error[256];
+static _Thread_local char net_error[256];
 
 /* the reason of the last failure of these functions */
 const char *clysm_net_error(void) { return net_error; }

@@ -1,0 +1,86 @@
+;;; build: --shake
+;;; Native mutators, GC, and a pollable FIFO. Diagnostics go to stderr.
+(defvar *worker-value* :global)
+
+(defun allocate-rows (id)
+  (let ((*worker-value* id))
+    (dotimes (round 32)
+      (let ((rows (loop for i below 2500 collect (cons i (symbol-value '*worker-value*)))))
+        (when (zerop (mod round 4)) (sys::%c-call "rt_gc" "v()"))
+        (loop for row in rows for i from 0 do
+          (unless (and (= (car row) i) (= (cdr row) id)) (error "Wrong row")))))
+    (catch 'out
+      (let ((*worker-value* :inner))
+        (setf (symbol-value '*worker-value*) :changed)
+        (assert (eq *worker-value* :changed))
+        (throw 'out t)))
+    (assert (= *worker-value* id))
+    *worker-value*))
+
+(defun cpu-work (n)
+  (declare (type fixnum n))
+  (let ((x 1))
+    (declare (type fixnum x))
+    (dotimes (i n x)
+      (setq x (logand #xffffff (logxor (ash x 1) (if (logbitp 23 x) #x864cfb 0)))))))
+
+(let* ((m (sys:make-os-mutex)) (cv (sys:make-os-condition))
+       (ready 0) (go nil)
+       (workers (let ((*worker-value* :parent))
+                  (loop for id from 1 to 2 collect
+                    (let ((id id))
+                      (sys:make-os-thread
+                       (lambda ()
+                         (sys:with-os-mutex (m)
+                           (incf ready)
+                           (sys:os-condition-notify cv t)
+                           (loop until go do (sys:os-condition-wait cv m)))
+                         (assert (eq *worker-value* :global))
+                         (allocate-rows id))))))))
+  (sys:with-os-mutex (m)
+    (loop until (= ready 2) do (sys:os-condition-wait cv m))
+    (setq go t)
+    (sys:os-condition-notify cv t))
+  (assert (equal '(1 2) (mapcar #'sys:join-os-thread workers)))
+  (assert (eq *worker-value* :global))
+  (sys:destroy-os-condition cv)
+  (sys:destroy-os-mutex m)
+  (write-line "parallel allocation and bindings ok"))
+
+(let ((worker (sys:make-os-thread (lambda () (error "worker failure")))))
+  (assert (eq :caught (handler-case (sys:join-os-thread worker) (simple-error () :caught)))))
+
+(let* ((box (sys:make-mailbox))
+       (reader (sys::make-thread (lambda () (sys:mailbox-receive box))))
+       (producer (sys:make-os-thread
+                  (lambda () (sleep 0.05) (sys::%c-call "rt_gc" "v()")
+                    (sys:mailbox-send box nil) (sys:mailbox-send box :end)))))
+  (multiple-value-bind (x present) (sys::join-thread reader) (assert (and (null x) present)))
+  (assert (eq :end (sys:mailbox-receive box)))
+  (sys:join-os-thread producer)
+  (assert (zerop (sys::%c-call "clysm_fd_ready" "i(i)" (sys:mailbox-fd box))))
+  (sys:close-mailbox box)
+  (write-line "mailbox wake ok"))
+
+(let* ((n 160000000) (begin (get-internal-real-time))
+       (a (cpu-work n)) (b (cpu-work n))
+       (serial (- (get-internal-real-time) begin))
+       (box (sys:make-mailbox))
+       (start (get-internal-real-time))
+       (threads (loop repeat 2 collect
+                      (sys:make-os-thread (lambda () (sys:mailbox-send box (cpu-work n))))))
+       (last start) (max-gap 0) (ticks 0) (done 0))
+  (loop until (= done 2) do
+    (multiple-value-bind (x present) (sys:mailbox-receive box :wait nil)
+      (when present (assert (= x a b)) (incf done)))
+    (sleep 0.001)
+    (let ((now (get-internal-real-time)))
+      (setq max-gap (max max-gap (- now last)) last now)
+      (incf ticks)))
+  (mapc #'sys:join-os-thread threads)
+  (sys:close-mailbox box)
+  (format *error-output* "CPU serial ~D ms, two workers ~D ms, main ~D ticks, max gap ~D ms~%"
+          serial (- last start) ticks max-gap)
+  (assert (> ticks 1))
+  (assert (< max-gap 80))
+  (write-line "responsive main loop ok"))
