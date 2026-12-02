@@ -1058,3 +1058,86 @@ lines" :rows 3))
             (remove :call (backend-log *backend*) :key #'first :test-not #'eq))
     (fire (find-node root "li" :index 2) "click")
     (format t "clicked: ~S~%" (choice-selected-item list))))
+
+;;; ---- the end of the application: QUIT-APPLICATION, confirm functions,
+;;; the main window (INTERFACE-DISPLAYED), files
+
+(defclass window-backend (sexp-backend) ())
+
+(defmethod interface-displayed ((backend window-backend) interface container)
+  (declare (ignore container))
+  (format t "displayed: ~S ~S x ~S, icon ~S~%" (interface-title interface)
+          (interface-best-width interface) (interface-best-height interface) (interface-icon interface))
+  t)
+
+(defmethod end-application ((backend window-backend))
+  (format t "end-application~%"))
+
+(define-interface notes ()
+  ((dirty :initform t :accessor notes-dirty))
+  (:panes (text text-input-pane))
+  (:default-initargs :title "Notes" :best-width 800 :best-height 600 :icon "notes.png"
+                     :confirm-destroy-function
+                     (lambda (interface)
+                       (format t "confirm ~S~%" (interface-title interface))
+                       (if (notes-dirty interface)
+                           (progn
+                             ;; ask, then quit later
+                             (prompt-for-confirmation "Discard the changes?"
+                                                      :continuation
+                                                      (lambda (yes okp)
+                                                        (when (and yes okp)
+                                                          (setf (notes-dirty interface) nil)
+                                                          (quit-application :confirm t))))
+                             nil)
+                           t))
+                     :destroy-callback (lambda (interface)
+                                         (format t "destroyed ~S~%" (interface-title interface)))))
+
+(let ((*backend* (make-instance 'window-backend))
+      (root (make-root)))
+  (let ((notes (display (make-instance 'notes) :container root)))
+    (format t "main: ~S~%" (interface-main notes))
+    (format t "quit-application :confirm t => ~S~%" (quit-application :confirm t))
+    (flush)
+    ;; "no": nothing happens
+    (fire (find-node (overlay) "button" :index 0) "click")
+    (format t "still there: ~S~%" (and (member notes *interfaces*) t))
+    (quit-application :confirm t)
+    (flush)
+    ;; "yes": the continuation quits
+    (fire (find-node (overlay) "button" :index 1) "click")
+    (format t "gone: ~S, main: ~S~%" (not (member notes *interfaces*)) (interface-main notes)))
+  ;; the global confirm function
+  (let ((notes (display (make-instance 'notes) :container root))
+        (*confirm-quit-function* (lambda () (format t "asked globally~%") nil)))
+    (setf (notes-dirty notes) nil)
+    (format t "refused: ~S~%" (quit-application :confirm t))
+    (setf *confirm-quit-function* nil)
+    ;; QUIT-INTERFACE confirms too, unless :FORCE; the main window ends the application
+    (format t "quit-interface: ~S~%" (quit-interface notes)))
+  (let ((notes (display (make-instance 'notes) :container root)))
+    (format t "forced: ~S~%" (quit-interface notes :force t)))
+  ;; without CONFIRM, nobody is asked
+  (display (make-instance 'notes) :container root)
+  (format t "quit-application: ~S~%" (quit-application)))
+
+(let ((answers '()))
+  (flet ((note (&rest values) (push values answers)))
+    ;; the default dialog for a file name: a prompt for the path
+    (format t "returned: ~S~%" (choose-file-to-save :continuation #'note :directory "/tmp"
+                                                    :default-name "a.txt"))
+    (flush)
+    (format t "start: ~S~%" (getf (cadr (to-sexp (find-node (overlay) "input"))) :value))
+    (fire (find-node (overlay) "button" :index 1) "click")
+    (choose-file-to-open :continuation #'note :many t)
+    (flush)
+    (fire (find-node (overlay) "input") "input" '(:value "/tmp/b.txt"))
+    (fire (find-node (overlay) "button" :index 1) "click")
+    (choose-directory :continuation #'note)
+    (flush)
+    (abort-dialog)
+    (format t "answers: ~S~%" (reverse answers))
+    ;; files (the default backend keeps them in memory)
+    (write-file "/tmp/a.txt" "hello")
+    (format t "read: ~S ~S~%" (read-file "/tmp/a.txt") (read-file "/tmp/none.txt"))))

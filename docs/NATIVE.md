@@ -145,6 +145,13 @@ alone would need the layout of a system structure (`stat`, `dirent`) or
 several calls (`fork` and `exec`).  A JavaScript import that a native
 program reaches signals a Lisp error naming it.
 
+A program reads the environment and ends with `sys:getenv` and `sys:exit`
+(exported from SYSTEM in every image; on Node.js they ask `process`):
+`(sys:getenv name)` is the value of the variable or NIL, and
+`(sys:exit &key (code 0) abort)` finishes the output of `*standard-output*`
+and `*error-output*` (unless ABORT) and ends the program with the status
+CODE.  `tests/native/env-exit.lisp` tries them.
+
 `sys::track-instances` holds the tracked instances in a table of their
 class (JavaScript's version has weak references), so tracking keeps them
 alive; it is meant for development.

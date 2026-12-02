@@ -4,7 +4,7 @@
 
 **Contents**
 
-- [`*ok-label*`](#xok-labelx), [`*yes-label*`](#xyes-labelx), [`*no-label*`](#xno-labelx), [`display-dialog`](#display-dialog), [`exit-dialog`](#exit-dialog), [`abort-dialog`](#abort-dialog), [`display-message`](#display-message), [`prompt-for-confirmation`](#prompt-for-confirmation), [`prompt-for-string`](#prompt-for-string), [`prompt-for-number`](#prompt-for-number), [`prompt-with-list`](#prompt-with-list), [`prompt-for-values`](#prompt-for-values), [`prompt-for-color`](#prompt-for-color), [`popup-confirmer`](#popup-confirmer), [`prompt-for-file`](#prompt-for-file), [`set-clipboard`](#set-clipboard), [`clipboard`](#clipboard), [`*paste-prompt*`](#xpaste-promptx)
+- [`*ok-label*`](#xok-labelx), [`*yes-label*`](#xyes-labelx), [`*no-label*`](#xno-labelx), [`display-dialog`](#display-dialog), [`exit-dialog`](#exit-dialog), [`abort-dialog`](#abort-dialog), [`display-message`](#display-message), [`prompt-for-confirmation`](#prompt-for-confirmation), [`prompt-for-string`](#prompt-for-string), [`prompt-for-number`](#prompt-for-number), [`prompt-with-list`](#prompt-with-list), [`prompt-for-values`](#prompt-for-values), [`prompt-for-color`](#prompt-for-color), [`popup-confirmer`](#popup-confirmer), [`prompt-for-file`](#prompt-for-file), [`choose-file-to-open`](#choose-file-to-open), [`choose-file-to-save`](#choose-file-to-save), [`choose-directory`](#choose-directory), [`prompt-for-file-name`](#prompt-for-file-name), [`desktop-file-error`](#desktop-file-error), [`read-file`](#read-file), [`write-file`](#write-file), [`set-clipboard`](#set-clipboard), [`clipboard`](#clipboard), [`*paste-prompt*`](#xpaste-promptx)
 - The command palette: every command by its name (as in the interactor: [`*command-palette-prompt*`](#xcommand-palette-promptx), [`command-palette`](#command-palette)
 
 <a id="xok-labelx"></a>
@@ -193,6 +193,103 @@ called with what `value-function` returns for the pane and T, or with `nil` and
 Let the user choose a file to read (`accept`: the kinds of files, like
 ".json,.txt"); `continuation` is called with its name and its text, or with
 `nil` and `nil`.
+
+
+<a id="choose-file-to-open"></a>
+### choose-file-to-open
+
+*Function*
+
+```lisp
+(choose-file-to-open &key continuation title filters directory many)
+```
+
+Let the user choose a file to open, in `directory`; `filters` is a list of
+(name extension...).  `continuation` is called with its path, or `nil` (with
+`many`, a list of paths).  Where the backend waits for the answer (the
+desktop application), it is also returned; otherwise `nil` is returned and the
+answer comes later (Clairn's dialogs of the system).
+
+
+<a id="choose-file-to-save"></a>
+### choose-file-to-save
+
+*Function*
+
+```lisp
+(choose-file-to-save &key continuation title filters directory default-name)
+```
+
+Let the user choose a file name to save to (`default-name` at first);
+`continuation` is called with the path, or `nil`.  Returned as by `choose-file-to-open`.
+
+
+<a id="choose-directory"></a>
+### choose-directory
+
+*Function*
+
+```lisp
+(choose-directory &key continuation title directory)
+```
+
+Let the user choose a directory (folder); `continuation` is called with its
+path, or `nil`.  Returned as by `choose-file-to-open`.
+
+
+<a id="prompt-for-file-name"></a>
+### prompt-for-file-name
+
+*Function*
+
+```lisp
+(prompt-for-file-name &key continuation (operation :open) title directory default-name many)
+```
+
+Ask for the path of a file in a dialog of the application where the user
+types it (`directory` and `default-name` at first): what `choose-file-name` does
+where the backend has no dialog of the system.  `operation` and `continuation`
+as for `choose-file-name`.
+
+
+<a id="desktop-file-error"></a>
+### desktop-file-error
+
+*Condition*
+
+Superclasses: `error`
+
+Signalled by `write-file` when a file cannot be written.
+
+| Slot | Initargs | Default | Accessors | Description |
+|---|---|---|---|---|
+| path | `:path` |  | [`desktop-file-error-path`](#desktop-file-error) | the file |
+| message | `:message` |  | [`desktop-file-error-message`](#desktop-file-error) | why it could not be written |
+
+
+<a id="read-file"></a>
+### read-file
+
+*Function*
+
+```lisp
+(read-file path)
+```
+
+The contents of the text file `path`, or `nil` if it cannot be read.
+
+
+<a id="write-file"></a>
+### write-file
+
+*Function*
+
+```lisp
+(write-file path text)
+```
+
+Write `text` to the file `path`; signal `desktop-file-error` if that fails.
+Return `path`.
 
 
 <a id="set-clipboard"></a>

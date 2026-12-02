@@ -1565,6 +1565,21 @@ closing that window)."))
    (title-reaction :initform nil :accessor interface-title-reaction)
    ;; called with the interface when it is taken off the screen
    (destroy-callback :initarg :destroy-callback :initform nil :accessor interface-destroy-callback)
+   ;; NIL, or a function of the interface called before it is taken off the
+   ;; screen (QUIT-INTERFACE, the close button of its window): it is taken
+   ;; off only if that returns true
+   (confirm-destroy-function :initarg :confirm-destroy-function :initform nil
+                             :accessor interface-confirm-destroy-function)
+   ;; the size in pixels its window of the system has at first (NIL: the
+   ;; backend's), where the backend gives it one (Clairn's)
+   (best-width :initarg :best-width :initform nil :accessor interface-best-width)
+   ;; (as BEST-WIDTH, its height)
+   (best-height :initarg :best-height :initform nil :accessor interface-best-height)
+   ;; NIL, or the path of an image file (PNG) that is the icon of its window
+   ;; of the system
+   (icon :initarg :icon :initform nil :accessor interface-icon)
+   ;; true while it is the main window of the application (INTERFACE-DISPLAYED)
+   (main :initform nil :accessor interface-main)
    ;; true to show, below the layout, what the pointer can do where it is
    (pointer-documentation :initarg :pointer-documentation :initform nil
                           :accessor interface-pointer-documentation))
@@ -1633,7 +1648,8 @@ by the initarg :LAYOUT); without layouts, its panes in a column."
       (when (member (car pane) '(name interface title title-position enabled visible help class
                                  width height min-width min-height max-width max-height stretch
                                  layout menu-bar command-table root title-reaction
-                                 pointer-documentation destroy-callback))
+                                 pointer-documentation destroy-callback
+                                 confirm-destroy-function best-width best-height icon main))
         (error "DEFINE-INTERFACE ~S: a pane cannot be named ~S, which is a slot of every interface"
                name (car pane))))
     (flet ((slot-options (initargs)
@@ -1865,7 +1881,8 @@ Return the interface."
                  (interface-title-reaction interface)
                  (autorun (lambda ()
                             (let ((title (pane-title interface)))
-                              (when title (set-title backend title))))))))
+                              (when title (set-title backend title)))))
+                 (interface-main interface) (and (interface-displayed backend interface container) t))))
     interface))
 
 (defun contain (pane &rest initargs)
@@ -1876,9 +1893,21 @@ return the interface."
                         unless (eq key :container) collect key and collect value)))
     (display (apply #'make-instance 'interface :layout pane initargs) :container container)))
 
-(defun quit-interface (interface)
-  "Take INTERFACE (or the interface of a pane) off the screen."
+;; (true while QUIT-APPLICATION takes the interfaces off the screen)
+(defvar *quitting* nil)
+
+(defun confirm-destroy-p (interface)
+  (let ((function (interface-confirm-destroy-function interface)))
+    (or (null function) (funcall function interface))))
+
+(defun quit-interface (interface &key force)
+  "Take INTERFACE (or the interface of a pane) off the screen, unless its
+INTERFACE-CONFIRM-DESTROY-FUNCTION (called unless FORCE is true) returns
+false; true if it was taken off.  When it was the main window of the
+application (see INTERFACE-DISPLAYED), the application ends (END-APPLICATION)."
   (let ((interface (pane-interface interface)))
+    (unless (or force (confirm-destroy-p interface))
+      (return-from quit-interface nil))
     (flet ((gone ()
              (use-command-table interface nil)
              (setf *interfaces* (remove interface *interfaces*))
@@ -1888,11 +1917,37 @@ return the interface."
              (unmount (interface-root interface))
              (stop (interface-title-reaction interface))
              (setf (interface-root interface) nil)
-             (gone))
+             (gone)
+             (when (shiftf (interface-main interface) nil)
+               (unless (or *quitting* (some #'interface-main *interfaces*))
+                 (end-application *backend*))))
             ((interface-window interface)
              (setf *windows* (remove (interface-window interface) *windows*))
              (gone))
           ;; dialog.lisp
             (t (let ((dialog (find interface *dialogs* :key #'dialog-interface)))
                  (when dialog (abort-dialog dialog))))))
-    nil))
+    t))
+
+(defvar *confirm-quit-function* nil
+  "NIL, or a function of no arguments that QUIT-APPLICATION with :CONFIRM
+true calls first: the application ends only if it returns true.")
+
+(defun quit-application (&key confirm)
+  "End the application: take every interface off the screen (calling their
+destroy callbacks), then the backend ends the program (END-APPLICATION; in
+Clairn's the window closes and RUN-APPLICATION returns).  With CONFIRM true
+\(as when the user closes the window of the application), first ask
+*CONFIRM-QUIT-FUNCTION* and the INTERFACE-CONFIRM-DESTROY-FUNCTION of each
+interface: if one returns false, nothing happens.  A confirm function that
+asks the user in a dialog returns false and, if the answer is to quit, calls
+QUIT-APPLICATION (without CONFIRM) itself.  True if the application ends."
+  (when confirm
+    (unless (and (or (null *confirm-quit-function*) (funcall *confirm-quit-function*))
+                 (every #'confirm-destroy-p (copy-list *interfaces*)))
+      (return-from quit-application nil)))
+  (let ((*quitting* t))
+    (dolist (interface (copy-list *interfaces*))
+      (quit-interface interface :force t)))
+  (end-application *backend*)
+  t)

@@ -111,7 +111,33 @@
                                  (when name (import-csv text))))
 ```
 
-ブラウザでは、ページはファイルを書き込めません（ダウンロードはできますが、このフレームワークには含まれていません）。デスクトップ版では、ネイティブのダイアログとファイルの読み書きが使えます（[デスクトップアプリケーション](14-desktop.md)）。
+ファイルの名前を選ばせる関数と、テキストファイルを読み書きする関数は、どのバックエンドでも同じ形で使えます。答えは継続に渡されます。
+
+| 関数 | 意味 |
+|---|---|
+| `(choose-file-to-open &key continuation title filters directory many)` | 開くファイルを選ばせ、パスを継続に渡す（キャンセルなら `nil`。`:many` なら パスのリスト） |
+| `(choose-file-to-save &key continuation title filters directory default-name)` | 保存するファイルの名前を選ばせ、パスを継続に渡す |
+| `(choose-directory &key continuation title directory)` | フォルダを選ばせ、パスを継続に渡す |
+| `(read-file path)` | テキストファイル（UTF-8）の中身。読めなければ `nil` |
+| `(write-file path text)` | ファイルに書いて `path` を返す。書けなければ `desktop-file-error` を通知 |
+
+`filters` は `(("ノート" "md" "txt") ("すべて" "*"))` の形です。
+
+```lisp
+(choose-file-to-save :default-name "note.md" :filters '(("ノート" "md"))
+                     :continuation (lambda (path)
+                                     (when path (write-file path *text*))))
+```
+
+バックエンドごとの動きは次のとおりです。
+
+| | ダイアログ | `read-file`、`write-file` |
+|---|---|---|
+| ブラウザ（`dom-backend`） | パスを入力するダイアログ（`prompt-for-file-name`） | ページの中のメモリ（ページを閉じると消える） |
+| デスクトップ（Electron） | ネイティブのダイアログ。答えを待ち、パスを返しもする | ファイル（[デスクトップアプリケーション](14-desktop.md)） |
+| Clairn のネイティブ描画 | OS のダイアログ（SDL3。Linux では XDG デスクトップポータル）。答えは後でイベントループから継続に渡される。ポータルがないときはパスを入力するダイアログ | ファイル |
+
+Clairn で環境変数 `CLAIRN_FILE_DIALOG=builtin` を設定すると、常にパスを入力するダイアログを使います（テスト用）。継続の中で起きたエラーは、`with-error-dialog` と同じくダイアログで知らされます。
 
 ## 9.5 クリップボード
 

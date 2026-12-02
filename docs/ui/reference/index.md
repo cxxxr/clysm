@@ -14,6 +14,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`*command-palette-prompt*`](dialogs.md#xcommand-palette-promptx) | Variable | [Dialogs, files and the clipboard](dialogs.md) |
 | [`*command-tables*`](commands.md#xcommand-tablesx) | State | [Commands and menu items](commands.md) |
 | [`*commands*`](commands.md#xcommandsx) | State | [Commands and menu items](commands.md) |
+| [`*confirm-quit-function*`](panes.md#xconfirm-quit-functionx) | Variable | [Panes, layouts, menus and interfaces](panes.md) |
 | [`*error-message-function*`](core.md#xerror-message-functionx) | Variable | [Markup, components and state](core.md) |
 | [`*interfaces*`](panes.md#xinterfacesx) | State | [Panes, layouts, menus and interfaces](panes.md) |
 | [`*key-handlers*`](commands.md#xkey-handlersx) | Variable | [Commands and menu items](commands.md) |
@@ -39,7 +40,9 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`backend-clipboard`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-file`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-log`](sexp.md#backend-log) | Function | [The S-expression backend](sexp.md) |
+| [`backend-read-file`](core.md#backend-read-file) | Generic function | [Markup, components and state](core.md) |
 | [`backend-waiter`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
+| [`backend-write-file`](core.md#backend-write-file) | Generic function | [Markup, components and state](core.md) |
 | [`begin-drag`](core.md#begin-drag) | Generic function | [Markup, components and state](core.md) |
 | [`binding`](core.md#binding) | Macro | [Markup, components and state](core.md) |
 | [`browser-pane`](panes.md#browser-pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
@@ -67,10 +70,11 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`choice-selected-items`](panes.md#choice-selected-items) | Generic function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`choice-selection`](panes.md#choice) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`choice-selection-callback`](panes.md#choice) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
-| [`choose-directory`](desktop.md#choose-directory) | Function | [The desktop backend](desktop.md) |
+| [`choose-directory`](dialogs.md#choose-directory) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`choose-file`](core.md#choose-file) | Generic function | [Markup, components and state](core.md) |
-| [`choose-file-to-open`](desktop.md#choose-file-to-open) | Function | [The desktop backend](desktop.md) |
-| [`choose-file-to-save`](desktop.md#choose-file-to-save) | Function | [The desktop backend](desktop.md) |
+| [`choose-file-name`](core.md#choose-file-name) | Generic function | [Markup, components and state](core.md) |
+| [`choose-file-to-open`](dialogs.md#choose-file-to-open) | Function | [Dialogs, files and the clipboard](dialogs.md) |
+| [`choose-file-to-save`](dialogs.md#choose-file-to-save) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`choose-restart`](core.md#choose-restart) | Generic function | [Markup, components and state](core.md) |
 | [`clipboard`](dialogs.md#clipboard) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`collection-items`](panes.md#choice) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
@@ -106,9 +110,9 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`defmodel`](core.md#defmodel) | Macro | [Markup, components and state](core.md) |
 | [`defstate`](core.md#defstate) | Macro | [Markup, components and state](core.md) |
 | [`desktop-backend`](desktop.md#desktop-backend) | Class | [The desktop backend](desktop.md) |
-| [`desktop-file-error`](desktop.md#desktop-file-error) | Condition | [The desktop backend](desktop.md) |
-| [`desktop-file-error-message`](desktop.md#desktop-file-error) | Accessor | [The desktop backend](desktop.md) |
-| [`desktop-file-error-path`](desktop.md#desktop-file-error) | Accessor | [The desktop backend](desktop.md) |
+| [`desktop-file-error`](dialogs.md#desktop-file-error) | Condition | [Dialogs, files and the clipboard](dialogs.md) |
+| [`desktop-file-error-message`](dialogs.md#desktop-file-error) | Accessor | [Dialogs, files and the clipboard](dialogs.md) |
+| [`desktop-file-error-path`](dialogs.md#desktop-file-error) | Accessor | [Dialogs, files and the clipboard](dialogs.md) |
 | [`desktop-p`](core.md#desktop-p) | Function | [Markup, components and state](core.md) |
 | [`display`](panes.md#display) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`display-dialog`](dialogs.md#display-dialog) | Function | [Dialogs, files and the clipboard](dialogs.md) |
@@ -129,6 +133,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`draw-rectangle`](graphics.md#draw-rectangle) | Function | [Drawing and graphs](graphics.md) |
 | [`draw-string`](graphics.md#draw-string) | Function | [Drawing and graphs](graphics.md) |
 | [`editor-pane`](panes.md#editor-pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
+| [`end-application`](core.md#end-application) | Generic function | [Markup, components and state](core.md) |
 | [`event-get`](core.md#event-get) | Generic function | [Markup, components and state](core.md) |
 | [`event-position`](core.md#event-position) | Generic function | [Markup, components and state](core.md) |
 | [`event-target-get`](core.md#event-target-get) | Generic function | [Markup, components and state](core.md) |
@@ -160,9 +165,15 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`interactor-pane`](streams.md#interactor-pane) | Model class | [Stream panes and the interactor](streams.md) |
 | [`interactor-prompt`](streams.md#interactor-pane) | Accessor | [Stream panes and the interactor](streams.md) |
 | [`interface`](panes.md#interface) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
+| [`interface-best-height`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`interface-best-width`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-command-table`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`interface-confirm-destroy-function`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-destroy-callback`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`interface-displayed`](core.md#interface-displayed) | Generic function | [Markup, components and state](core.md) |
+| [`interface-icon`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-layout`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`interface-main`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-menu-bar`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-menus`](panes.md#interface-menus) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-pointer-documentation`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
@@ -272,12 +283,14 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`prompt-for-color`](dialogs.md#prompt-for-color) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`prompt-for-confirmation`](dialogs.md#prompt-for-confirmation) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`prompt-for-file`](dialogs.md#prompt-for-file) | Function | [Dialogs, files and the clipboard](dialogs.md) |
+| [`prompt-for-file-name`](dialogs.md#prompt-for-file-name) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`prompt-for-number`](dialogs.md#prompt-for-number) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`prompt-for-string`](dialogs.md#prompt-for-string) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`prompt-for-values`](dialogs.md#prompt-for-values) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`prompt-with-list`](dialogs.md#prompt-with-list) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`push-button`](panes.md#push-button) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`push-button-panel`](panes.md#push-button-panel) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
+| [`quit-application`](panes.md#quit-application) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`quit-interface`](panes.md#quit-interface) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`radio-button`](panes.md#radio-button) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`radio-button-group`](panes.md#radio-button) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
@@ -288,7 +301,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`range-start`](panes.md#range) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`range-value`](panes.md#range) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`read-clipboard`](core.md#read-clipboard) | Generic function | [Markup, components and state](core.md) |
-| [`read-file`](desktop.md#read-file) | Function | [The desktop backend](desktop.md) |
+| [`read-file`](dialogs.md#read-file) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`refresh`](core.md#refresh) | Function | [Markup, components and state](core.md) |
 | [`remove-node`](core.md#remove-node) | Generic function | [Markup, components and state](core.md) |
 | [`remove-property`](core.md#remove-property) | Generic function | [Markup, components and state](core.md) |
@@ -368,5 +381,5 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`with-output-as-presentation`](presentations.md#with-output-as-presentation) | Macro | [Presentations and popup menus](presentations.md) |
 | [`with-text-style`](streams.md#with-text-style) | Macro | [Stream panes and the interactor](streams.md) |
 | [`write-clipboard`](core.md#write-clipboard) | Generic function | [Markup, components and state](core.md) |
-| [`write-file`](desktop.md#write-file) | Function | [The desktop backend](desktop.md) |
+| [`write-file`](dialogs.md#write-file) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`write-markup`](streams.md#write-markup) | Function | [Stream panes and the interactor](streams.md) |

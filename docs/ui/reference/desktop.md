@@ -14,45 +14,6 @@ DOM backend with a native menu bar, native dialogs and files.  Loading
 desktop.lisp makes it `*backend*` when the program runs there.
 
 
-<a id="desktop-file-error"></a>
-### desktop-file-error
-
-*Condition*
-
-Superclasses: `error`
-
-Signalled by `write-file` when a file cannot be written.
-
-| Slot | Initargs | Default | Accessors | Description |
-|---|---|---|---|---|
-| path | `:path` |  | [`desktop-file-error-path`](#desktop-file-error) | the file |
-| message | `:message` |  | [`desktop-file-error-message`](#desktop-file-error) | why it could not be written |
-
-
-<a id="read-file"></a>
-### read-file
-
-*Function*
-
-```lisp
-(read-file path)
-```
-
-The contents of the text file `path`, or `nil` if it cannot be read.
-
-
-<a id="write-file"></a>
-### write-file
-
-*Function*
-
-```lisp
-(write-file path text)
-```
-
-Write `text` to the file `path`; signal `desktop-file-error` if that fails.
-
-
 <a id="user-data-file"></a>
 ### user-data-file
 
@@ -76,43 +37,6 @@ The path of the file `name` in the directory for the application's own data.
 
 Add the file `path` to the recent documents of the system (the menu of the
 application in the dock or the task bar).
-
-
-<a id="choose-file-to-open"></a>
-### choose-file-to-open
-
-*Function*
-
-```lisp
-(choose-file-to-open &key title filters)
-```
-
-Ask for a file to open; `filters` is a list of (name extension...).
-Return its path, or `nil`.
-
-
-<a id="choose-directory"></a>
-### choose-directory
-
-*Function*
-
-```lisp
-(choose-directory &key title)
-```
-
-Ask for a directory (folder); return its path, or `nil`.
-
-
-<a id="choose-file-to-save"></a>
-### choose-file-to-save
-
-*Function*
-
-```lisp
-(choose-file-to-save &key title default-name filters)
-```
-
-Ask for a file name to save to; return the path, or `nil`.
 
 
 <a id="message-box"></a>
