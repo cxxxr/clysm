@@ -543,6 +543,20 @@ static void collect(void) {
   rt_start_world();
 }
 
+/* a collection now, minor or major as allocation would start it, when
+ * ALLOCATED octets or more were allocated since the last one: for a
+ * program that collects while it waits (a window between its frames), so
+ * that the collections come there rather than in the middle of its work.
+ * 1 when it collected. */
+int rt_gc_idle(i64 allocated) {
+  int locked = rt_parallel;
+  if (locked) rt_heap_lock();
+  int due = (i64)nursery - rt_alloc_left >= allocated;
+  if (due) collect();
+  if (locked) rt_heap_unlock();
+  return due;
+}
+
 void rt_gc(void) {
   int locked = rt_parallel;
   if (locked) rt_heap_lock();

@@ -1,0 +1,18 @@
+;;; rt_gc_idle (docs/NATIVE.md): a collection between the frames of a
+;;; program, when enough was allocated since the last one.
+(defvar *kept* '())
+(defun allocate (octets)
+  ;; (vectors of 1000 octets, the last ones kept: what survives a collection)
+  (dotimes (i (floor octets 1000))
+    (let ((v (make-array 1000 :element-type '(unsigned-byte 8) :initial-element (mod i 256))))
+      (when (zerop (mod i 100)) (push v *kept*)))))
+(defun idle (octets) (sys::%c-call "rt_gc_idle" "i(l)" octets))
+;; (a first collection, whatever was allocated before)
+(idle 0)
+(allocate 2000000)
+(format t "~S~%" (idle 1000000))
+(format t "~S~%" (idle 1000000))
+(allocate 100000)
+(format t "~S~%" (idle 1000000))
+(format t "~S~%" (idle 0))
+(format t "~S~%" (every (lambda (v) (= (length v) 1000)) *kept*))
