@@ -994,9 +994,9 @@ address of that function."
 (defun export-index (name kind)
   (third (find-if (lambda (e) (and (string= (first e) name) (= (second e) kind))) (wmod-exports *m*))))
 
-(defun write-c-module (m dir &key (parts 32))
+(defun write-c-module (m dir)
   "Writes the C translation of the module M into the directory DIR: module.h,
-init.c and part-K.c."
+init.c, globals-K.c, part-K.c and cold-K.c."
   (let* ((*m* m) (*inline-funcs* (make-hash-table))
          (*symbol-type* (when (export-index "native_bind" 0)
                           (third (first (aref (wmod-globals m) (export-index "nil_symbol" 3))))))
@@ -1020,15 +1020,64 @@ init.c and part-K.c."
             (dolist (i is) (emit-function i))))
         (with-open-file (*out* (merge-pathnames "init.c" dir) :direction :output :if-exists :supersede)
           (write-init nref))
-        (write-globals dir)
-        (let* ((funcs (loop for i from (wmod-nimported-funcs m) below (length (wmod-funcs m)) collect i))
-               (per (ceiling (length funcs) parts)))
-          (loop for k from 0 below parts
-                for chunk = (subseq funcs (min (length funcs) (* k per)) (min (length funcs) (* (1+ k) per)))
-                do (with-open-file (*out* (merge-pathnames (format nil "part-~D.c" k) dir)
-                                          :direction :output :if-exists :supersede)
-                     (emit "#include \"module.h\"")
-                     (dolist (i chunk) (emit-function i)))))))))
+        (let ((globals (make-c-files dir "globals" *part-bytes*))
+              (parts (make-c-files dir "part" *part-bytes*))
+              (cold (make-c-files dir "cold" *cold-file-bytes*)))
+          (unwind-protect
+               (progn
+                 (write-globals globals cold)
+                 (loop for i from (wmod-nimported-funcs m) below (length (wmod-funcs m))
+                       do (let ((code (with-output-to-string (*out*) (emit-function i))))
+                            (c-files-write (if (cold-code-p code) cold parts) code))))
+            (c-files-close globals)
+            (c-files-close parts)
+            (c-files-close cold)))))))
+
+;;; The C files of the functions.  A C compiler takes time and memory that
+;;; grow with the size of a file, and the files are compiled in parallel:
+;;; the functions are put in files of about *PART-BYTES* characters, in
+;;; order (part-K.c), so that no file is much larger than the others.
+;;; The code that runs once gains little from optimization and takes the
+;;; compiler long: native/build.sh compiles the initializers of the
+;;; globals (globals-K.c) and cold-K.c at -O0.  The cold files have the
+;;; pieces of the initializers that are cut into functions (constants of
+;;; thousands of elements) and the huge functions without loops (those of
+;;; a saved image that fill its arrays), so that a part has none of them.
+
+(defparameter *part-bytes* 2000000 "The size of a part-K.c (characters)")
+(defparameter *cold-file-bytes* 6000000 "The size of a cold-K.c")
+(defparameter *cold-function-bytes* 1000000
+  "A function without loops and tail calls of at least this size goes to a cold file")
+
+(defun cold-code-p (code)
+  (and (>= (length code) *cold-function-bytes*)
+       (not (search ":; rt_safepoint();" code))   ; the head of a loop (emit-block)
+       (not (search *musttail* code))))
+
+(defstruct (c-files (:constructor make-c-files (dir prefix limit)))
+  dir prefix limit (stream nil) (size 0) (count 0))
+
+(defun c-files-close (files)
+  (when (c-files-stream files)
+    (close (c-files-stream files))
+    (setf (c-files-stream files) nil)))
+
+(defun c-files-write (files code)
+  "Writes CODE into the current file of FILES, or into a new one when the
+current one would be larger than its limit."
+  (when (and (c-files-stream files)
+             (> (+ (c-files-size files) (length code)) (c-files-limit files)))
+    (c-files-close files))
+  (unless (c-files-stream files)
+    (setf (c-files-stream files)
+          (open (merge-pathnames (format nil "~A-~D.c" (c-files-prefix files) (c-files-count files))
+                                 (c-files-dir files))
+                :direction :output :if-exists :supersede)
+          (c-files-size files) 0)
+    (incf (c-files-count files))
+    (write-line "#include \"module.h\"" (c-files-stream files)))
+  (write-string code (c-files-stream files))
+  (incf (c-files-size files) (length code)))
 
 (defun write-header (nref)
   (emit "#include \"clysm-rt.h\"")
@@ -1055,61 +1104,58 @@ init.c and part-K.c."
 
 (defconstant +init-lines-per-function+ 20000)
 
-(defun write-globals (dir &key (per-file 2000))
-  "The initializers of the globals, in order: a function of each 200 globals,
-in files of PER-FILE globals (globals-K.c)."
-  (let* ((gs (wmod-globals *m*)) (n (length gs)) (chunks (ceiling n +globals-per-function+))
-         (out nil))
-    (unwind-protect
-         (dotimes (c chunks)
-           (when (zerop (mod (* c +globals-per-function+) per-file))
-             (when out (close out))
-             (setf out (open (merge-pathnames (format nil "globals-~D.c" (floor (* c +globals-per-function+) per-file)) dir)
-                             :direction :output :if-exists :supersede))
-             (let ((*out* out)) (emit "#include \"module.h\"")))
-           (let ((*out* out)
-                 (*func* (make-wfunc :index -1 :locals nil :body nil))
-                 (*local-classes* nil) (*tries* nil) (*has-try* nil) (*handlers* nil)
-                 (*slots* (make-hash-table :test 'equal)) (*label-counter* 0) (*results* nil)
-                 (*multi-result* nil) (*slot-arrays* t))
-             (let ((code (with-output-to-string (*out*)
-                           (loop for i from (* c +globals-per-function+)
-                                   below (min n (* (1+ c) +globals-per-function+))
-                                 for g = (aref gs i)
-                                 do (let ((*stack* nil) (*labels* nil))
-                                      (emit-body (third g))
-                                      (emit "~A = ~A;" (aref *global-exprs* i) (pop-val)))))))
-               (let ((sizes nil))
-                 (maphash (lambda (k v)
-                            (declare (ignore v))
-                            (let ((e (assoc (cdr k) sizes)))
-                              (if e (setf (cdr e) (max (cdr e) (1+ (car k))))
-                                  (push (cons (cdr k) (1+ (car k))) sizes))))
-                          *slots*)
-                 ;; a long initializer (a constant list of many thousand
-                 ;; elements) is cut into functions of its own, which a C
-                 ;; compiler takes in time and memory linear in the size;
-                 ;; they share the arrays of the slots
-                 (let ((pieces (split-statements code +init-lines-per-function+)))
-                   (when (rest pieces)
-                     (loop for piece in pieces for j from 0
-                           do (emit "static void init_globals_~D_~D(~{~A~^, ~}) {" c j
-                                    (or (loop for (class) in sizes
-                                              collect (format nil "~A *S~(~A~)" (ctype class) class))
-                                        '("void")))
-                              (write-string piece *out*)
-                              (emit "}")))
-                   (emit "void init_globals_~D(void) {" c)
-                   ;; (the arrays are on the stack, which the collector scans)
-                   (loop for (class . size) in sizes
-                         do (emit "~A S~(~A~)[~D];" (ctype class) class size))
-                   (if (rest pieces)
-                       (loop for j below (length pieces)
-                             do (emit "init_globals_~D_~D(~{S~(~A~)~^, ~});" c j (mapcar #'car sizes)))
-                       (write-string code *out*))
-                   (emit "}"))))))
-      (when out (close out)))))
-
+(defun write-globals (files cold)
+  "The initializers of the globals, in order: a function of each 200 globals
+(init_globals_C), written into FILES; the pieces of a long one, into COLD."
+  (let* ((gs (wmod-globals *m*)) (n (length gs)) (chunks (ceiling n +globals-per-function+)))
+    (dotimes (c chunks)
+      (let ((*func* (make-wfunc :index -1 :locals nil :body nil))
+            (*local-classes* nil) (*tries* nil) (*has-try* nil) (*handlers* nil)
+            (*slots* (make-hash-table :test 'equal)) (*label-counter* 0) (*results* nil)
+            (*multi-result* nil) (*slot-arrays* t))
+        (let ((code (with-output-to-string (*out*)
+                      (loop for i from (* c +globals-per-function+)
+                              below (min n (* (1+ c) +globals-per-function+))
+                            for g = (aref gs i)
+                            do (let ((*stack* nil) (*labels* nil))
+                                 (emit-body (third g))
+                                 (emit "~A = ~A;" (aref *global-exprs* i) (pop-val))))))
+              (sizes nil))
+          (maphash (lambda (k v)
+                     (declare (ignore v))
+                     (let ((e (assoc (cdr k) sizes)))
+                       (if e (setf (cdr e) (max (cdr e) (1+ (car k))))
+                           (push (cons (cdr k) (1+ (car k))) sizes))))
+                   *slots*)
+          ;; a long initializer (a constant list of many thousand elements)
+          ;; is cut into functions of its own, which a C compiler takes in
+          ;; time and memory linear in the size; they share the arrays of
+          ;; the slots, and are spread over cold files
+          (let* ((pieces (split-statements code +init-lines-per-function+))
+                 (params (or (loop for (class) in sizes
+                                   collect (format nil "~A *S~(~A~)" (ctype class) class))
+                             '("void"))))
+            (when (rest pieces)
+              (loop for piece in pieces for j from 0
+                    do (c-files-write cold (with-output-to-string (*out*)
+                                             (emit "void init_globals_~D_~D(~{~A~^, ~}) {" c j params)
+                                             (write-string piece *out*)
+                                             (emit "}")))))
+            (c-files-write
+             files
+             (with-output-to-string (*out*)
+               (when (rest pieces)
+                 (dotimes (j (length pieces))
+                   (emit "void init_globals_~D_~D(~{~A~^, ~});" c j params)))
+               (emit "void init_globals_~D(void) {" c)
+               ;; (the arrays are on the stack, which the collector scans)
+               (loop for (class . size) in sizes
+                     do (emit "~A S~(~A~)[~D];" (ctype class) class size))
+               (if (rest pieces)
+                   (loop for j below (length pieces)
+                         do (emit "init_globals_~D_~D(~{S~(~A~)~^, ~});" c j (mapcar #'car sizes)))
+                   (write-string code *out*))
+               (emit "}")))))))))
 
 (defun split-statements (code limit)
   "CODE (lines of C statements) in pieces of about LIMIT lines, each cut
@@ -1240,5 +1286,6 @@ where no block is open (outside braces and strings)."
     (when main (emit "~A();" (func-c-name main)))
     (emit "}")))
 
-(defun translate-file (wasm dir &key (parts 32))
-  (write-c-module (read-module-file wasm) (pathname dir) :parts parts))
+(defun translate-file (wasm dir &key (part-bytes *part-bytes*))
+  (let ((*part-bytes* part-bytes))
+    (write-c-module (read-module-file wasm) (pathname dir))))
