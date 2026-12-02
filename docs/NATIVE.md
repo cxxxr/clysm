@@ -32,9 +32,11 @@ no C: a C call there does nothing and returns 0 (NIL for `v`), as
 loaded (cl+ssl allocates foreign strings, programs open libraries), the
 program does again when it starts: it runs its toplevel forms itself.
 
-`native/build.sh` takes `-O LEVEL` (`-O2` by default; `-O0` builds much
-faster), `-j JOBS`, and `-k` to keep the C files (in `app.c/`).  `CC` and
-`CFLAGS` are used as usual.
+`native/build.sh` takes `-O LEVEL` (`CLYSM_NATIVE_OPT`, `-O2` by default;
+`-O1` compiles in about 60% of the time, `-O0` much faster), `-j JOBS`
+(`CLYSM_NATIVE_JOBS`; by default the number of processors, but at most one
+for each GB of available memory), and `-k` to keep the C files (in
+`app.c/`).  `CC` and `CFLAGS` are used as usual.
 
 ## Why the translator reads the .wasm file
 
@@ -265,7 +267,25 @@ on SBCL on the same runner, and TodoMVC (M7) is to pass.
 | C, `-O1`, `--shake` (1.9 MB of wasm) | 3.4 s | 26 s |
 
 The C is split into files of functions (`part-K.c`) and of globals
-(`globals-K.c`) that are compiled in parallel.
+(`globals-K.c`) of about 2 MB each (`CLYSM_NATIVE_PART_BYTES`), compiled in
+parallel, the largest first.  The time and memory a C compiler takes grow
+with the size of a file, and the build waits for the slowest: the files were
+of a number of functions each, and of the program of Clairn's tests (51 MB of
+wasm, 385 MB of C) the largest had 25 MB of C, and the slowest took 220 s
+at `-O2`.  The code
+that runs once is compiled at `-O0`, where optimizing it takes long and
+gains little: the initializers of the globals, and `cold-K.c`, the huge
+functions without loops (those of a saved image that fill its arrays, 6 MB
+of C for one) and the pieces of a long initializer (a constant of 134,000
+conses: 21 MB of C).  Clairn's tests on a 16-core (32 threads) machine:
+
+| | C wall | C CPU | memory (all the cc) |
+|---|---|---|---|
+| before, `-O2`, 12 jobs | 330 s | 2900 s | 20 GB |
+| `-O2`, 32 jobs | 140 s | 3900 s | 18 GB |
+| `-O1`, 32 jobs | 85 s | 2400 s | 18 GB |
+
+(The CPU time is larger with 32 jobs because two jobs share a core.)
 
 A global whose initializer is a long constant (a quoted list of thousands of
 elements, as the tables of Flexi Streams and Babel) is one expression that

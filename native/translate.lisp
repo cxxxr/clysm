@@ -1,5 +1,6 @@
-;;;; native/translate.lisp — sbcl --script native/translate.lisp IN.wasm OUTDIR [PARTS]
-;;;; translates a module to C (native/wasm-c.lisp) in OUTDIR; without
+;;;; native/translate.lisp — sbcl --script native/translate.lisp IN.wasm OUTDIR [PART-BYTES]
+;;;; translates a module to C (native/wasm-c.lisp) in OUTDIR, in files of
+;;;; about PART-BYTES characters (CLYSM_NATIVE_PART_BYTES); without
 ;;;; arguments, only compiles the translator
 (defpackage :clysm-native-build (:use :cl))
 (in-package :clysm-native-build)
@@ -22,5 +23,8 @@
       (funcall (find-symbol "TRANSLATE-FILE" :clysm-native)
                (first args)
                (let ((d (second args))) (if (char= (char d (1- (length d))) #\/) d (concatenate 'string d "/")))
-               :parts (if (third args) (parse-integer (third args)) 32))
+               :part-bytes (let ((n (or (third args) (sb-ext:posix-getenv "CLYSM_NATIVE_PART_BYTES"))))
+                             (if (and n (plusp (length n)))
+                                 (parse-integer n)
+                                 (symbol-value (find-symbol "*PART-BYTES*" :clysm-native)))))
     (error (e) (format *error-output* "~&native translation failed: ~A~%" e) (sb-ext:exit :code 1))))

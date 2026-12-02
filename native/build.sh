@@ -1,7 +1,9 @@
 #!/bin/sh
 # native/build.sh [-O LEVEL] [-j JOBS] [-k] IN.wasm OUT
-# (JOBS: CLYSM_NATIVE_JOBS, or the number of processors; each cc of a large
-# program takes a few GB, so a machine with little memory to spare sets it lower)
+# (LEVEL: CLYSM_NATIVE_OPT, or -O2; a development build can take -O1, which
+# compiles in about half the time.  JOBS: CLYSM_NATIVE_JOBS, or the number
+# of processors, but at most one for each GB of available memory: each cc
+# of a part of about 2 MB takes up to about 1 GB)
 # native/build.sh [-O LEVEL] -r      (only the translator and the runtime)
 # Translates the Clysm module IN.wasm to C (native/translate.lisp), compiles
 # it with the runtime (native/rt/) and links the program OUT.  The C files
@@ -10,7 +12,13 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RT="$ROOT/native/rt"
-OPT=-O2; JOBS=${CLYSM_NATIVE_JOBS:-$(nproc 2>/dev/null || echo 4)}; KEEP=
+OPT=${CLYSM_NATIVE_OPT:--O2}; KEEP=
+JOBS=$CLYSM_NATIVE_JOBS
+if [ -z "$JOBS" ]; then
+  JOBS=$(nproc 2>/dev/null || echo 4)
+  MEM=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo 2>/dev/null)
+  if [ -n "$MEM" ] && [ "$MEM" -lt "$JOBS" ]; then JOBS=$((MEM > 1 ? MEM : 1)); fi
+fi
 RUNTIME_ONLY=
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -47,7 +55,14 @@ DIR="$OUT.c"
 rm -rf "$DIR"; mkdir -p "$DIR"
 sbcl --dynamic-space-size "${CLYSM_TRANSLATE_HEAP_MB:-8192}" --script "$ROOT/native/translate.lisp" "$IN" "$DIR" > "$DIR/translate.log" 2>&1 || { cat "$DIR/translate.log" >&2; exit 1; }
 cd "$DIR"
-ls *.c | xargs -P "$JOBS" -I{} $CC $OPT $FLAGS -I"$RT" -c {} -o {}.o
+# the largest files first, so that a large one does not start last; the
+# code that runs once at -O0, where optimizing it takes long and gains
+# little: the initializers of the globals and the cold files
+# (native/wasm-c.lisp: huge functions without loops).  (For Clairn's tests,
+# the globals take 90 s of CPU at -O0 and 340 s at -O2, and at -O0 the
+# program starts in 6 ms more, of 75.)
+export CC OPT FLAGS RT
+ls -S *.c | xargs -P "$JOBS" -I{} sh -c 'case "$1" in cold-*|globals-*) o=-O0 ;; *) o=$OPT ;; esac; exec $CC $o $FLAGS -I"$RT" -c "$1" -o "$1.o"' sh {}
 cd - > /dev/null
 $CC -o "$OUT" "$DIR"/*.o "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
 [ -n "$KEEP" ] || rm -rf "$DIR"
