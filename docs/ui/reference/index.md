@@ -181,12 +181,15 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`list-panel-columns`](panes.md#multi-column-list-panel) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`list-panel-filter`](panes.md#list-panel) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`list-panel-filter-text`](panes.md#list-panel) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`list-panel-row-height`](panes.md#list-panel) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`list-panel-sort-column`](panes.md#multi-column-list-panel) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`list-panel-sort-descending`](panes.md#multi-column-list-panel) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`list-panel-virtual`](panes.md#list-panel) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`make-element-node`](core.md#make-element-node) | Generic function | [Markup, components and state](core.md) |
 | [`make-menu-item`](commands.md#menu-item) | Function | [Commands and menu items](commands.md) |
 | [`make-root`](sexp.md#make-root) | Function | [The S-expression backend](sexp.md) |
 | [`make-text-node`](core.md#make-text-node) | Generic function | [Markup, components and state](core.md) |
+| [`make-virtual-view`](panes.md#virtual-view) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`menu`](panes.md#menu) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`menu-enabled`](panes.md#menu) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`menu-entry`](panes.md#menu-entry) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
@@ -294,6 +297,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`replace-node`](core.md#replace-node) | Generic function | [Markup, components and state](core.md) |
 | [`request-flush`](core.md#request-flush) | Generic function | [Markup, components and state](core.md) |
 | [`resolve-container`](core.md#resolve-container) | Generic function | [Markup, components and state](core.md) |
+| [`reveal-row`](panes.md#reveal-row) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`reveal-selection`](core.md#reveal-selection) | Generic function | [Markup, components and state](core.md) |
 | [`row-layout`](panes.md#row-layout) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`self`](core.md#defcomponent) | Symbol (in defcomponent) | [Markup, components and state](core.md) |
@@ -343,6 +347,8 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`unmounted`](core.md#unmounted) | Generic function | [Markup, components and state](core.md) |
 | [`user-data-file`](desktop.md#user-data-file) | Function | [The desktop backend](desktop.md) |
 | [`viewport-size`](core.md#viewport-size) | Generic function | [Markup, components and state](core.md) |
+| [`virtual-list`](panes.md#virtual-list) | Component | [Panes, layouts, menus and interfaces](panes.md) |
+| [`virtual-view`](panes.md#virtual-view) | Structure | [Panes, layouts, menus and interfaces](panes.md) |
 | [`wait-for`](core.md#wait-for) | Generic function | [Markup, components and state](core.md) |
 | [`wait-for-answer`](core.md#wait-for-answer) | Function | [Markup, components and state](core.md) |
 | [`window`](panes.md#window) | Model class | [Panes, layouts, menus and interfaces](panes.md) |

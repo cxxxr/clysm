@@ -32,6 +32,8 @@
 #app: OK太字小中太字: いいえ、大きさ: 中
 == 05-panes/list-panel
 #app: AppleBananaCherryGrapeMelon選択: NIL
+== 05-panes/virtual-list-panel
+#app: 12345678910111213141516171819202122232425262728
 == 05-panes/multi-column-list-panel
 #app: 名前年齢都市Ada36LondonGrace85New YorkAlan41Manchester
 == 05-panes/tree-view
@@ -94,6 +96,8 @@ overlay: メモ□×もう1つのメモ□×
 #app: 買い物牛乳パン2 件
 == 13-components/defcomponent
 #app: 牛乳を買う手紙を書く2 件残っています
+== 13-components/virtual-list
+#app: 1行 2行 3行 4行 5行 6行 7行 8行 9行 10行 11行 12行 
 == 13-components/new-pane
 #app: 評価★★★☆☆3 点
 == 15-development/testing
