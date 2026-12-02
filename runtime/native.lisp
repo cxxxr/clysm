@@ -22,6 +22,16 @@ registered, in the image that builds a native program); ADDRESS."
   address)
 
 
+;;; The threads of the OS (docs/OS-THREADS.md), exported in every image: the
+;;; image that compiles a native program reads its source (SYS:MAKE-MAILBOX)
+;;; though it does not run them.
+(export '(make-os-thread join-os-thread make-os-mutex os-mutex-lock os-mutex-unlock
+          with-os-mutex destroy-os-mutex make-os-condition os-condition-wait
+          os-condition-notify destroy-os-condition make-mailbox close-mailbox
+          mailbox-fd mailbox-send mailbox-receive)
+        (find-package "SYSTEM"))
+
+
 #+clysm-native
 (progn
 
@@ -875,11 +885,6 @@ else BLOCK: wait (poll), or return true at once."
   (%c-call "close" "i(i)" (%mailbox-writer box))
   (destroy-os-mutex (%mailbox-mutex box)))
 
-(export '(make-os-thread join-os-thread make-os-mutex os-mutex-lock os-mutex-unlock
-          with-os-mutex destroy-os-mutex make-os-condition os-condition-wait
-          os-condition-notify destroy-os-condition make-mailbox close-mailbox
-          mailbox-fd mailbox-send mailbox-receive)
-        (find-package "SYSTEM"))
 
 (defun make-thread (function &key name)
   "Start a thread that calls FUNCTION; it runs when the current thread waits."
