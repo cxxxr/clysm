@@ -27,6 +27,9 @@
 (in-package :clysm-native)
 
 (defvar *m*)
+(defvar *symbol-type* nil)
+(defvar *binding-functions* nil)
+(defvar *tls-numbers* nil)
 (defvar *out*)
 (defvar *tids*)        ; type index -> (lo . hi)
 (defvar *nstruct-tids*)
@@ -523,7 +526,9 @@ address of that function."
       (emit "  u64 b[~D] = {0};" (1+ (length params)))
       (loop for c in params for i from 0
             do (emit "  *(~A *)&b[~D] = a~D;" (c-letter-ctype c) (1+ i) i))
+      (emit "  void *parked = rt_callback_enter();")
       (emit "  rt_lisp_callback((u64)(uintptr_t)cbfn~D, (u64)(uintptr_t)b);" k)
+      (emit "  if (parked) rt_park(parked);")
       (unless (char= r #\v)
         (emit "  return *(~A *)&b[0];" (c-letter-ctype r)))
       (emit "}")
@@ -552,12 +557,28 @@ address of that function."
         (flet ((ret (call)
                  (if (char= r #\v) (format nil "~A;" call) (format nil "return ~A;" (c-result-conv r call)))))
           (cond
-            ((string= module "c")
-             (emit "extern ~A csym~D(~A) __asm__(RT_ASM_PREFIX \"~A\");" (c-letter-ctype r) k proto what)
-             (emit "~A { ~A }" head (ret (format nil "csym~D(~{~A~^, ~})" k cargs))))
-            ((string= module "cptr")
-             (emit "~A { ~A }" head
-                   (ret (format nil "((~A (*)(~A))(uintptr_t)l0)(~{~A~^, ~})" (c-letter-ctype r) proto cargs))))
+            ((or (string= module "c") (string= module "cptr"))
+             (when what
+               (emit "extern ~A csym~D(~A) __asm__(RT_ASM_PREFIX \"~A\");" (c-letter-ctype r) k proto what))
+             (let ((call (if what (format nil "csym~D(~{~A~^, ~})" k cargs)
+                             (format nil "((~A (*)(~A))(uintptr_t)l0)(~{~A~^, ~})" (c-letter-ctype r) proto cargs))))
+               ;; Stack switching and collector entry execute as active Lisp.
+               (if (or (member what '("rt_gc" "clysm_os_start") :test #'equal)
+                       (and what (eql 0 (search "clysm_coro_" what))))
+                   (emit "~A { ~A }" head (ret call))
+                   (progn
+                     (emit "~A {" head)
+                     ;; Keep even last-use pointer arguments visible throughout a wait.
+                     (let ((roots (loop for n in names for c in params when (find c "polL") collect n)))
+                       (emit "struct { jmp_buf regs; volatile R roots[~D]; } frame;"
+                             (max 1 (length roots)))
+                       (loop for n in roots for i from 0 do (emit "frame.roots[~D] = (R)~A;" i n)))
+                     (emit "RT_FOREIGN_ENTER(frame.regs);")
+                     (if (char= r #\v)
+                         (emit "~A; rt_resume();" call)
+                         (emit "~A result = ~A; rt_resume(); return result;"
+                               (c-letter-wasm-ctype r) (c-result-conv r call)))
+                     (emit "}")))))
             (t
              (let ((op (cdr (assoc what *c-ops* :test #'string=))))
                (unless op (error "wasm-c: no C operation ~S" what))
@@ -713,6 +734,8 @@ address of that function."
                 (r (push-val (vclass st))))
            (emit "~A = ~A;" r
                  (case op
+                   (:struct.get (if (and (eql ti *symbol-type*) (= fi 2))
+                                    (format nil "rt_special_get(~A, &~A)" o place) place))
                    (:struct.get_s (format nil "(u32)(i32)(~A)~A" (if (eq st :i8) "int8_t" "int16_t") place))
                    (t place)))))
        nil)
@@ -720,9 +743,11 @@ address of that function."
        (destructuring-bind (ti fi) a
          (let* ((st (field-storage ti fi)) (v (pop-val)) (o (pop-val))
                 (place (format nil "RT_FLD(~A, ~A, ~D)" (storage-ctype st) o (field-offset ti fi))))
-           (emit "~A" (store-code st place v))
-           ;; (the write barrier of the collector's generations)
-           (when (eq (vclass st) :r) (emit "rt_wb(~A, &~A, ~A);" o place v))))
+           (if (and (eql ti *symbol-type*) (= fi 2))
+               (emit "rt_special_set(~A, &~A, ~A);" o place v)
+               (progn
+                 (emit "~A" (store-code st place v))
+                 (when (eq (vclass st) :r) (emit "rt_wb(~A, &~A, ~A);" o place v))))))
        nil)
       ;; arrays
       ((:array.new :array.new_default)
@@ -819,7 +844,7 @@ address of that function."
                           :base base :tries *tries*))
            (entry *stack*))
       (declare (ignorable entry))
-      (when (eq kind :loop) (emit "~A:;" name))
+      (when (eq kind :loop) (emit "~A:; rt_safepoint();" name))
       (emit "{")
       (let ((*labels* (cons lab *labels*)))
         (emit-body body))
@@ -944,7 +969,9 @@ address of that function."
       (dolist (d decls)
         (emit "~A s~D~(~A~);" (ctype (cdr d)) (car d) (cdr d))))
     (dolist (h *handlers*) (emit "RtHandler ~A;" h))
-    (write-string code *out*)
+    (emit "rt_safepoint();")
+    (let ((replacement (cdr (assoc i *binding-functions*))))
+      (if replacement (emit "~A" replacement) (write-string code *out*)))
     (emit "}")))
 
 ;;; ------------------------------------------------------------
@@ -952,13 +979,16 @@ address of that function."
 ;;; ------------------------------------------------------------
 
 (defun global-c-names ()
-  (let* ((gs (wmod-globals *m*)) (v (make-array (length gs))) (nref 0))
+  (let* ((gs (wmod-globals *m*)) (v (make-array (length gs))) (nref 0)
+         (roots (when *symbol-type*
+                  (mapcar (lambda (name) (export-index name 3)) '("dyn" "mv_buf" "native_hash_key")))))
     (dotimes (i (length gs))
-      (let ((class (vclass (first (aref gs i)))))
+      (let ((slot (position i roots)))
         (setf (aref v i)
-              (if (eq class :r)
-                  (prog1 (format nil "rt_gr[~D]" nref) (incf nref))
-                  (format nil "g~D" i)))))
+              (cond (slot (format nil "rt_local_roots[~D]" slot))
+                    ((eq (vclass (first (aref gs i))) :r)
+                     (prog1 (format nil "rt_gr[~D]" nref) (incf nref)))
+                    (t (format nil "g~D" i))))))
     (values v nref)))
 
 (defun export-index (name kind)
@@ -967,7 +997,13 @@ address of that function."
 (defun write-c-module (m dir &key (parts 32))
   "Writes the C translation of the module M into the directory DIR: module.h,
 init.c and part-K.c."
-  (let ((*m* m) (*inline-funcs* (make-hash-table)))
+  (let* ((*m* m) (*inline-funcs* (make-hash-table))
+         (*symbol-type* (when (export-index "native_bind" 0)
+                          (third (first (aref (wmod-globals m) (export-index "nil_symbol" 3))))))
+         (*binding-functions* (list (cons (export-index "native_bind" 0) "rt_bind(l0, l1);")
+                                    (cons (export-index "native_unbind" 0) "rt_unbind(l0);")))
+         (*tls-numbers* (mapcar (lambda (n) (export-index n 3))
+                                '("poll_count" "mv_count" "ih_next" "native_hash_value" "native_acc_bits"))))
     (assign-tids)
     (compute-layouts)
     (multiple-value-bind (gexprs nref) (global-c-names)
@@ -1005,7 +1041,7 @@ init.c and part-K.c."
                    (mr-type i)))
   (loop for g across (wmod-globals *m*) for i from 0
         unless (eq (vclass (first g)) :r)
-          do (emit "extern ~A g~D;" (ctype (vclass (first g))) i))
+          do (emit "extern ~:[~;_Thread_local ~]~A g~D;" (member i *tls-numbers*) (ctype (vclass (first g))) i))
   (emit "#define RT_STR1(x) #x")
   (emit "#define RT_STR(x) RT_STR1(x)")
   (emit "#define RT_ASM_PREFIX RT_STR(__USER_LABEL_PREFIX__)")
@@ -1101,7 +1137,20 @@ where no block is open (outside braces and strings)."
   (emit "const u32 rt_nref_globals = ~D;" nref)
   (loop for g across (wmod-globals *m*) for i from 0
         unless (eq (vclass (first g)) :r)
-          do (emit "~A g~D;" (ctype (vclass (first g))) i))
+          do (emit "~:[~;_Thread_local ~]~A g~D;" (member i *tls-numbers*) (ctype (vclass (first g))) i))
+  (emit "void rt_worker_globals(void) {")
+  (when *symbol-type*
+    (let* ((dyn (third (first (aref (wmod-globals *m*) (export-index "dyn" 3)))))
+           (vec (third (first (aref (wmod-globals *m*) (export-index "mv_buf" 3)))))
+           (vt (car (aref *tids* vec)))
+           (mv-size (second (first (third (aref (wmod-globals *m*) (export-index "mv_buf" 3)))))))
+      (emit "R st = rt_alloc_array(~D, 64, sizeof(R));" vt)
+      (emit "R dyn = rt_local_roots[0] = rt_alloc(~D, ~D);" (car (aref *tids* dyn)) (aref *struct-sizes* dyn))
+      (emit "RT_FLD(R, dyn, 16) = st;")
+      (emit "rt_local_roots[1] = rt_alloc_array(~D, ~D, sizeof(R));" vt mv-size)
+      (dolist (name '("native_exit_tag" "native_exit_value"))
+        (emit "rt_bind(~A, 0);" (aref *global-exprs* (export-index name 3))))))
+  (emit "}")
   ;; weak definitions of the imports: those the runtime does not define trap
   (loop for f across (wmod-funcs *m*) for i from 0
         when (and (wfunc-import f) (not (c-import-p f)))

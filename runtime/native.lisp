@@ -22,6 +22,16 @@ registered, in the image that builds a native program); ADDRESS."
   address)
 
 
+;;; The threads of the OS (docs/OS-THREADS.md), exported in every image: the
+;;; image that compiles a native program reads its source (SYS:MAKE-MAILBOX)
+;;; though it does not run them.
+(export '(make-os-thread join-os-thread make-os-mutex os-mutex-lock os-mutex-unlock
+          with-os-mutex destroy-os-mutex make-os-condition os-condition-wait
+          os-condition-notify destroy-os-condition make-mailbox close-mailbox
+          mailbox-fd mailbox-send mailbox-receive)
+        (find-package "SYSTEM"))
+
+
 #+clysm-native
 (progn
 
@@ -32,6 +42,8 @@ it is built: src/preinit.lisp runs the runtime's toplevel forms there)."
 
 (defun %native-callback (address frame)
   "Called by the callback of C at ADDRESS (native/wasm-c.lisp)."
+  (when (zerop address)
+    (return-from %native-callback (funcall (%c-op "object" "o(L)" frame))))
   (let ((f (and *%c-callbacks* (gethash address *%c-callbacks*))))
     (if f
         (funcall f frame)
@@ -610,8 +622,7 @@ and PORT (0 for any free port); returns the server id and the port."
 ;;; ------------------------------------------------------------
 ;;; Green threads (runtime/thread.lisp has the rest; docs/NATIVE.md
 ;;; "Threads"): each thread runs on a C stack of its own (native/rt/coro.c)
-;;; and has its own dynamic bindings, which are taken out of the symbols
-;;; while it does not run.  One runs until it waits (a lock, a condition
+;;; and has its own dynamic binding stack.  One runs until it waits (a lock, a condition
 ;;; variable, another thread, SLEEP, THREAD-YIELD, input from a socket, a
 ;;; pipe or the terminal) or its time slice is over at an interrupt check;
 ;;; then the scheduler switches to the next that can run, or waits (poll)
@@ -649,15 +660,10 @@ and PORT (0 for any free port); returns the server id and the port."
          (from (%nthread-of self))
          (to (%nthread-of th)))
     (unless (eq self th)
-      ;; this thread's bindings out of the symbols, TH's in
-      (let ((stack (%bstack)) (top (%bsp)))
-        (setf (%nthread-bstack from) stack (%nthread-bsp from) top)
-        (%swap-bindings stack top nil))
-      (%swap-bindings (%nthread-bstack to) (%nthread-bsp to) t)
-      (%set-bstack (%nthread-bstack to))
-      (%set-bsp (%nthread-bsp to))
-      (%c-call "clysm_coro_switch" "v(L)" (%nthread-handle to))
-      ;; (back: the thread that switched here gave this one its bindings)
+      (setf (%nthread-bstack from) (%bstack) (%nthread-bsp from) (%bsp))
+      (%c-call "clysm_coro_switch_bindings" "v(LoI)" (%nthread-handle to)
+               (%nthread-bstack to) (%nthread-bsp to))
+      ;; Back on the original stack, with its bindings installed.
       (loop while *%dead-stacks*
             do (%c-call "clysm_coro_free" "v(L)" (pop *%dead-stacks*)))
       (%resumed))))
@@ -778,8 +784,111 @@ else BLOCK: wait (poll), or return true at once."
                  (>= (- (get-internal-real-time) *slice-start*) *time-slice*))
         (thread-yield)))))
 
+;;; OS threads. Each worker has fresh dynamic state and calls a compiled
+;;; thunk. Its creator owns the handle and consumes its result with JOIN.
+(defstruct (%os-thread (:constructor %make-os-thread (name)))
+  name handle result failure)
+(defvar *os-worker* nil)
+
+(defun make-os-thread (function &key name)
+  (let* ((thread (%make-os-thread name))
+         (handle
+           (%c-call "clysm_os_start" "L(o)"
+                    (lambda ()
+                      (let ((*os-worker* t) (*threads-started* nil)
+                            (*handler-frames* (%make-handler-frames 8 nil)) (*handler-clusters* 0)
+                            (*restart-frames* (%make-restart-frames 8 nil)) (*restart-clusters* 0)
+                            (*condition-restarts* nil) (*debug-frame-stack* nil)
+                            (*interrupt-poll-function* nil))
+                        (handler-case (setf (%os-thread-result thread) (funcall function))
+                          (error (e) (setf (%os-thread-failure thread) e))))))))
+    (when (zerop handle) (error "Cannot start OS thread ~S" name))
+    (setf (%os-thread-handle thread) handle)
+    thread))
+
+(defun join-os-thread (thread)
+  (unless (zerop (%c-call "clysm_os_join" "i(L)" (%os-thread-handle thread)))
+    (error "Cannot join OS thread ~S" (%os-thread-name thread)))
+  (when (%os-thread-failure thread) (error (%os-thread-failure thread)))
+  (%os-thread-result thread))
+
+(defun make-os-mutex ()
+  (let ((m (%c-call "clysm_mutex_new" "p()")))
+    (if (zerop m) (error "Cannot allocate mutex") m)))
+(defun os-mutex-lock (m)
+  (unless (zerop (%c-call "pthread_mutex_lock" "i(p)" m)) (error "Mutex lock failed")))
+(defun os-mutex-unlock (m)
+  (unless (zerop (%c-call "pthread_mutex_unlock" "i(p)" m)) (error "Mutex unlock failed")))
+(defmacro with-os-mutex ((mutex) &body body)
+  (let ((m (gensym)))
+    `(let ((,m ,mutex))
+       (let ((*preemption-inhibited* t))
+         (os-mutex-lock ,m)
+         (unwind-protect (progn ,@body) (os-mutex-unlock ,m))))))
+(defun destroy-os-mutex (m)
+  (unless (zerop (%c-call "pthread_mutex_destroy" "i(p)" m)) (error "Mutex still in use"))
+  (%c-call "free" "v(p)" m))
+
+(defun make-os-condition ()
+  (let ((c (%c-call "clysm_condition_new" "p()")))
+    (if (zerop c) (error "Cannot allocate condition variable") c)))
+(defun os-condition-wait (condition mutex)
+  (unless (zerop (%c-call "pthread_cond_wait" "i(pp)" condition mutex)) (error "Condition wait failed")))
+(defun os-condition-notify (condition &optional broadcast)
+  (unless (zerop (if broadcast (%c-call "pthread_cond_broadcast" "i(p)" condition)
+                     (%c-call "pthread_cond_signal" "i(p)" condition)))
+    (error "Condition notification failed")))
+(defun destroy-os-condition (condition)
+  (unless (zerop (%c-call "pthread_cond_destroy" "i(p)" condition)) (error "Condition still in use"))
+  (%c-call "free" "v(p)" condition))
+
+(defstruct (%mailbox (:constructor %make-mailbox (mutex reader writer)))
+  mutex reader writer head tail)
+
+(defun make-mailbox ()
+  (let ((fds (%c-int32-array '(0 0))) (m (make-os-mutex)))
+    (unless (zerop (%c-call "clysm_mail_pipe" "i(p)" (%c-data fds)))
+      (destroy-os-mutex m)
+      (error "Cannot create mailbox pipe"))
+    (%make-mailbox m (%c-int32-ref fds 0) (%c-int32-ref fds 1))))
+
+(defun mailbox-fd (box) (%mailbox-reader box))
+
+(defun mailbox-send (box message)
+  (let ((cell (list message)))
+    (with-os-mutex ((%mailbox-mutex box))
+      (if (%mailbox-tail box)
+          (setf (cdr (%mailbox-tail box)) cell)
+          (progn
+            (unless (zerop (%c-call "clysm_mail_byte" "i(ii)" (%mailbox-writer box) 1))
+              (error "Cannot wake mailbox reader"))
+            (setf (%mailbox-head box) cell)))
+      (setf (%mailbox-tail box) cell)))
+  message)
+
+(defun mailbox-receive (box &key (wait t))
+  (loop
+    (with-os-mutex ((%mailbox-mutex box))
+      (let ((head (%mailbox-head box)))
+        (when head
+          (unless (cdr head)
+            (unless (zerop (%c-call "clysm_mail_byte" "i(ii)" (mailbox-fd box) 0))
+              (error "Cannot clear mailbox notification"))
+            (setf (%mailbox-tail box) nil))
+          (setf (%mailbox-head box) (cdr head))
+          (return-from mailbox-receive (values (car head) t)))))
+    (unless wait (return (values nil nil)))
+    (%native-wait-fd (mailbox-fd box) nil t)))
+
+(defun close-mailbox (box)
+  (%c-call "close" "i(i)" (%mailbox-reader box))
+  (%c-call "close" "i(i)" (%mailbox-writer box))
+  (destroy-os-mutex (%mailbox-mutex box)))
+
+
 (defun make-thread (function &key name)
   "Start a thread that calls FUNCTION; it runs when the current thread waits."
+  (when *os-worker* (error "Green threads run on the main OS thread"))
   (%main-thread)
   (%nthread-of (%main-thread))
   (let* ((th (%make-thread name function))

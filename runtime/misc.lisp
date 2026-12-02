@@ -100,6 +100,10 @@
         ;; the other threads run meanwhile
         (%thread-sleep seconds)
         (loop (when (>= (get-internal-real-time) end) (return nil))
+              #+clysm-native
+              (when (= 1 (%c-op "native" "i()"))
+                (%c-call "clysm_poll_fds" "v(pii)" 0 0
+                         (min 10 (max 0 (ceiling (- end (get-internal-real-time)))))))
               (%interrupt-poll)))))
 
 (defmacro time (form)

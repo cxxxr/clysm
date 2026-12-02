@@ -37,7 +37,7 @@ FLAGS="$FLAGS $CFLAGS"
 # the runtime, compiled once for each compiler and CFLAGS
 RTO="$ROOT/build/native-rt/$(basename "$CC")-$(printf '%s' "$CFLAGS" | cksum | cut -d' ' -f1)"
 mkdir -p "$RTO"
-for f in gc rt host posix process net coro; do
+for f in gc rt host posix process net coro os; do
   if [ ! -f "$RTO/$f.o" ] || [ "$RT/$f.c" -nt "$RTO/$f.o" ] || [ "$RT/clysm-rt.h" -nt "$RTO/$f.o" ]; then
     $CC -O2 -g $FLAGS -I"$RT" -c "$RT/$f.c" -o "$RTO/$f.o.tmp$$" && mv "$RTO/$f.o.tmp$$" "$RTO/$f.o" || exit 1
   fi
@@ -49,5 +49,5 @@ sbcl --dynamic-space-size "${CLYSM_TRANSLATE_HEAP_MB:-8192}" --script "$ROOT/nat
 cd "$DIR"
 ls *.c | xargs -P "$JOBS" -I{} $CC $OPT $FLAGS -I"$RT" -c {} -o {}.o
 cd - > /dev/null
-$CC -o "$OUT" "$DIR"/*.o "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
+$CC -o "$OUT" "$DIR"/*.o "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
 [ -n "$KEEP" ] || rm -rf "$DIR"

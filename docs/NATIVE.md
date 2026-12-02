@@ -199,16 +199,16 @@ with a guard page), and the scheduler is Lisp (`runtime/native.lisp`):
   callee-saved registers; it also saves the chain of handlers of non-local
   exits (`rt_handler`) and the base of the stack the collector scans, which
   scans the stacks of the threads that do not run too;
-- a thread's dynamic bindings are taken out of the symbols while it does
-  not run (`%swap-bindings`, as JavaScript's computations do);
+- switching threads installs the incoming thread's binding vector and depth;
 - one thread runs until it waits (a lock, a condition variable, another
   thread, `sleep`, `thread-yield`, input of a socket, a pipe or the
   terminal) or, in code with interrupt checks, its time slice is over; when
   no thread can run, the scheduler waits with `poll` for the first input or
   the end of the first `sleep`.
 
-Threads are not those of the operating system: one runs at a time, as on
-WebAssembly.  When the program's main function returns, the program ends,
+Green threads take turns on the main OS thread. Native programs can also
+start parallel workers and receive their results on a pollable mailbox.
+See [OS threads](OS-THREADS.md) for the API, GC protocol and sharing rules.  When the program's main function returns, the program ends,
 as SBCL's does.  `tests/native/threads.lisp` has the tests of
 `tests/threads/run.lisp` but those of preemption (code compiled in the image
 with `*interrupt-checks*`).

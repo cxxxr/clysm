@@ -54,7 +54,58 @@ typedef jmp_buf RtJmpBuf;
 #define RT_SETJMP(b) _setjmp(b)
 #define RT_LONGJMP(b) _longjmp(b, 1)
 #endif
-extern u64 rt_xargs[256];
+extern _Thread_local u64 rt_xargs[256];
+
+/* Native mutators and published foreign frames (downward-growing stacks). */
+#include <setjmp.h>
+#include <stdatomic.h>
+extern _Atomic int rt_parallel, rt_stopping;
+extern _Thread_local void *rt_stack_base;
+extern _Thread_local R rt_local_roots[3]; /* dynstate, multiple values, hash cache */
+void rt_attach_main(void);
+void rt_worker_globals(void);
+/* Capture the live stack boundary as well as the registers. Local spill
+ * slots and the compiler's saved registers can lie below a C local. */
+static inline __attribute__((always_inline)) void *rt_stack_pointer(void) {
+  void *sp;
+#if defined(__x86_64__)
+  __asm__ volatile("mov %%rsp, %0" : "=r"(sp) :: "memory");
+#elif defined(__aarch64__)
+  __asm__ volatile("mov %0, sp" : "=r"(sp) :: "memory");
+#endif
+  return sp;
+}
+void rt_park(void *low);
+#define RT_FOREIGN_ENTER(saved) do { __builtin_unwind_init(); (void)setjmp(saved); rt_park(rt_stack_pointer()); } while (0)
+void rt_resume(void);
+void rt_safepoint_slow(void);
+/* (always_inline: every function entry and loop polls, and GCC does not
+ * inline a plain static inline function at -O1) */
+static inline __attribute__((always_inline)) void rt_safepoint(void) {
+  if (RT_UNLIKELY(atomic_load_explicit(&rt_stopping, memory_order_relaxed))) rt_safepoint_slow();
+}
+void *rt_callback_enter(void);
+void rt_heap_lock(void);
+void rt_heap_unlock(void);
+void rt_stop_world(void);
+void rt_start_world(void);
+void rt_scan_threads(void (*scan)(void *, void *));
+/* Deep binding: a special's value is its latest entry on the thread's
+ * binding stack, else the global one. rt_bound_count (os.c) counts the live
+ * entries by bucket of the symbol's address (the collector does not move
+ * objects); a zero count means no entry to search for. */
+#define RT_BOUND_BUCKETS 4096
+#define RT_BOUND_BUCKET(sym) ((u32)(((sym) >> 4) ^ ((sym) >> 16)) & (RT_BOUND_BUCKETS - 1))
+extern _Atomic u32 rt_bound_count[RT_BOUND_BUCKETS];
+static inline __attribute__((always_inline)) int rt_bound_p(R sym) {
+  return atomic_load_explicit(&rt_bound_count[RT_BOUND_BUCKET(sym)], memory_order_relaxed) != 0;
+}
+R rt_special_get_slow(R sym, R *global);
+static inline __attribute__((always_inline)) R rt_special_get(R sym, R *global) {
+  return RT_LIKELY(!rt_bound_p(sym)) ? *global : rt_special_get_slow(sym, global);
+}
+void rt_bind(R sym, R value);
+void rt_unbind(u32 depth);
 
 /* traps */
 RT_NORETURN void rt_trap(const char *what);
@@ -92,6 +143,7 @@ extern u8 rt_cls_of[];
 extern const u32 rt_cls_size[];
 R rt_alloc_slow(u32 tid, u64 size);
 static inline R rt_alloc_nz(u32 tid, u64 size) {
+  if (RT_UNLIKELY(rt_parallel)) return rt_alloc_slow(tid, size);
   if (RT_LIKELY(size <= RT_MAX_SMALL)) {
     u32 c = rt_cls_of[(size + 7) >> 3];
     i64 cs = rt_cls_size[c];
@@ -119,12 +171,19 @@ static inline int rt_old_p(R o) {
 }
 /* (V: the reference stored; an i31 or null needs no card) */
 static inline void rt_wb(R o, const void *p, R v) {
-  if (v && !(v & 1) && RT_UNLIKELY(rt_old_p(o))) rt_cards[((R)p - rt_heap_base) >> 9] = 1;
+  if (v && !(v & 1) && RT_UNLIKELY(rt_old_p(o))) __atomic_store_n(&rt_cards[((R)p - rt_heap_base) >> 9], 1, __ATOMIC_RELAXED);
 }
 static inline void rt_wb_range(R o, const void *p, u64 n) {
   if (!n || !rt_old_p(o)) return;
   u64 c0 = ((R)p - rt_heap_base) >> 9, c1 = ((R)p + n - 1 - rt_heap_base) >> 9;
-  memset(rt_cards + c0, 1, c1 - c0 + 1);
+  for (; c0 <= c1; c0++) __atomic_store_n(&rt_cards[c0], 1, __ATOMIC_RELAXED);
+}
+/* (GLOBAL: the value field of the symbol SYM) */
+void rt_special_set_slow(R sym, R *global, R value);
+static inline __attribute__((always_inline)) void rt_special_set(R sym, R *global, R value) {
+  if (RT_UNLIKELY(rt_bound_p(sym))) { rt_special_set_slow(sym, global, value); return; }
+  *global = value;
+  rt_wb(sym, global, value);
 }
 /* zeroed, SIZE a constant mostly */
 static inline R rt_alloc_z(u32 tid, u64 size) {
@@ -154,8 +213,8 @@ extern const u32 rt_nref_globals;
 
 /* non-local exits */
 typedef struct RtHandler { RtJmpBuf jb; struct RtHandler *prev; } RtHandler;
-extern RtHandler *rt_handler;
-extern R rt_exn;
+extern _Thread_local RtHandler *rt_handler;
+extern _Thread_local R rt_exn;
 R rt_make_exn(u32 tag, u32 n);
 RT_NORETURN void rt_throw(R exn);
 #define RT_EXN_TAG(e) (*(u64 *)((char *)(e) + 8))

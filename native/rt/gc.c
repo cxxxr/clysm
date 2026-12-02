@@ -85,7 +85,7 @@ static int verbose;
 u64 rt_gc_count;
 
 /* the stack of the thread being run: [sp, rt_stack_base) is scanned */
-void *rt_stack_base;
+_Thread_local void *rt_stack_base;
 /* more roots: ranges of words the runtime registers */
 #define MAX_ROOT_RANGES 64
 static struct { R *start; u64 n; } root_ranges[MAX_ROOT_RANGES];
@@ -233,16 +233,22 @@ static inline char *alloc_cell(u64 size, int zero) {
 }
 
 R rt_alloc(u32 tid, u64 size) {
+  int locked = rt_parallel;
+  if (locked) rt_heap_lock();
   char *p = alloc_cell(size, 1);
   *(u32 *)p = tid;
+  if (locked) rt_heap_unlock();
   return (R)p;
 }
 
 /* the slow path of rt_alloc_nz (clysm-rt.h): a collection, a new block or
  * a large object */
 R rt_alloc_slow(u32 tid, u64 size) {
+  int locked = rt_parallel;
+  if (locked) rt_heap_lock();
   char *p = alloc_cell(size, 0);
   *(u32 *)p = tid;
+  if (locked) rt_heap_unlock();
   return (R)p;
 }
 
@@ -390,7 +396,7 @@ static void scan_cards(void) {
   }
 }
 
-extern R rt_exn;
+extern _Thread_local R rt_exn;
 
 __attribute__((noinline)) static void mark_roots(void) {
   for (u32 i = 0; i < rt_nref_globals; i++) mark_conservative(rt_gr[i]);
@@ -402,9 +408,9 @@ __attribute__((noinline)) static void mark_roots(void) {
   RtJmpBuf jb __attribute__((aligned(16)));
   __builtin_unwind_init();
   RT_SETJMP(jb);
-  volatile R anchor = 0;
-  scan_range((void *)&anchor, rt_stack_base);
+  scan_range(rt_stack_pointer(), rt_stack_base);
   scan_range((void *)&jb, (void *)((char *)&jb + sizeof jb));
+  rt_scan_threads(scan_range);
   if (rt_scan_other_stacks) rt_scan_other_stacks(scan_range);
   drain();
 }
@@ -532,7 +538,16 @@ static void collect_(int major) {
 
 static void collect(void) {
   /* a major collection when the old objects have grown enough */
+  rt_stop_world();
   collect_(live_bytes > old_at_major + major_threshold);
+  rt_start_world();
 }
 
-void rt_gc(void) { collect_(1); }
+void rt_gc(void) {
+  int locked = rt_parallel;
+  if (locked) rt_heap_lock();
+  rt_stop_world();
+  collect_(1);
+  rt_start_world();
+  if (locked) rt_heap_unlock();
+}
