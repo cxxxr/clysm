@@ -189,6 +189,22 @@ written for SBCL) work unchanged.
 
 Structures by value (cffi-libffi) are not there.
 
+### Shared libraries shipped with a program
+
+A program that opens shared libraries (SDL3, OpenSSL ...) can be given
+with them: on Linux, when the directory `DIR/../lib/NAME/` is there beside
+the program `DIR/NAME` (`/proc/self/exe`, so a symbolic link to the program
+leads to it), the program runs itself again (`execv`) with that directory
+first in `LD_LIBRARY_PATH` (`use_bundled_libraries`, `native/rt/rt.c`).
+The dynamic loader reads `LD_LIBRARY_PATH` only when a process starts, and
+so the libraries the program opens, those they need and those they open
+later are all found there before the system's, with no launcher script and
+no RUNPATH written into the libraries.  In the second run the environment
+is given back as it was (`CLYSM_BUNDLED_LIBS` keeps the old value), so the
+processes the program starts do not see the directory.  The layout is that
+of a prefix: `PREFIX/bin/NAME` and `PREFIX/lib/NAME/` (not `PREFIX/lib`, so
+that `/usr/bin/NAME` does not take `/usr/lib`).
+
 ## Threads
 
 The green threads of `runtime/thread.lisp` run on WebAssembly with
