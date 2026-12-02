@@ -563,7 +563,7 @@ address of that function."
              (let ((call (if what (format nil "csym~D(~{~A~^, ~})" k cargs)
                              (format nil "((~A (*)(~A))(uintptr_t)l0)(~{~A~^, ~})" (c-letter-ctype r) proto cargs))))
                ;; Stack switching and collector entry execute as active Lisp.
-               (if (or (member what '("rt_gc" "clysm_os_start") :test #'equal)
+               (if (or (member what '("rt_gc" "rt_gc_idle" "clysm_os_start") :test #'equal)
                        (and what (eql 0 (search "clysm_coro_" what))))
                    (emit "~A { ~A }" head (ret call))
                    (progn

@@ -129,6 +129,12 @@ runtime without dependencies.
 - Sweeping is lazy: a collection only sorts the blocks (free, full, or with
   free cells); the free cells of a block are found from its mark bits when
   its class needs cells.  `CLYSM_GC_VERBOSE=1` reports the collections.
+- A program that waits between bursts of work (a window between its
+  frames) can collect while it waits: `(sys::%c-call "rt_gc_idle" "i(l)"
+  octets)` collects, minor or major as allocation would, when OCTETS or
+  more were allocated since the last collection, and returns 1 when it
+  did.  A minor collection costs a few ms even when little survives (the
+  roots), which a frame of 8 ms cannot hide.
 
 The program runs in a thread with a stack of 1 GB (`CLYSM_STACK_MB`).  A trap
 prints `;; runtime trap`; with `CLYSM_DEBUG_TRAP=1` it aborts, for a
