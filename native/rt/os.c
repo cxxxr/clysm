@@ -180,6 +180,21 @@ int clysm_os_join(u64 handle) {
   return 0;
 }
 
+/* How many live entries of all binding stacks hash to each bucket
+ * (RT_BOUND_BUCKET). A thread's own entries keep their bucket nonzero, so a
+ * zero bucket proves that the calling thread has not bound the symbol and
+ * its value is the global one: reads of unbound specials do not search the
+ * stack. Entries of a stack dropped without unbinding only leave the count
+ * too high, which costs a search. */
+_Atomic u32 rt_bound_count[RT_BOUND_BUCKETS];
+
+/* (until a worker starts, this thread is the only one that counts) */
+static inline void count_binding(R sym, int delta) {
+  _Atomic u32 *c = &rt_bound_count[RT_BOUND_BUCKET(sym)];
+  if (rt_parallel) atomic_fetch_add_explicit(c, (u32)delta, memory_order_relaxed);
+  else atomic_store_explicit(c, atomic_load_explicit(c, memory_order_relaxed) + (u32)delta, memory_order_relaxed);
+}
+
 /* dynstate has a 32-bit top at +8 and a vector of pairs at +16. */
 static R *binding(R sym) {
   R dyn = rt_local_roots[0];
@@ -194,12 +209,12 @@ static R *binding(R sym) {
   return NULL;
 }
 
-R rt_special_get(R sym, R *global) {
+R rt_special_get_slow(R sym, R *global) {
   R *slot = binding(sym);
   return slot ? *slot : *global;
 }
 
-void rt_special_set(R sym, R *global, R value) {
+void rt_special_set_slow(R sym, R *global, R value) {
   R *slot = binding(sym);
   R owner = sym;
   if (slot) owner = RT_FLD(R, rt_local_roots[0], 16);
@@ -220,6 +235,7 @@ void rt_bind(R sym, R value) {
   RT_AELT(R, stack, n) = sym;
   RT_AELT(R, stack, n + 1) = value;
   rt_wb_range(stack, &RT_AELT(R, stack, n), 2 * sizeof(R));
+  count_binding(sym, 1);
   RT_FLD(u32, dyn, 8) = n + 2;
 }
 
@@ -227,6 +243,7 @@ void rt_unbind(u32 depth) {
   R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
   u32 top = RT_FLD(u32, dyn, 8);
   if (depth > top || depth % 2) rt_trap("invalid binding depth");
+  for (u32 i = depth; i < top; i += 2) count_binding(RT_AELT(R, stack, i), -1);
   memset(&RT_AELT(R, stack, depth), 0, (top - depth) * sizeof(R));
   RT_FLD(u32, dyn, 8) = depth;
 }

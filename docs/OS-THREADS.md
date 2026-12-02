@@ -101,6 +101,15 @@ references, SET, BOUNDP and MAKUNBOUND. Unwinding pops to the saved depth
 and clears the abandoned entries. The Wasm interpreter used during the
 build still uses its own binding protocol.
 
+So that a read of a special nobody has bound costs no search,
+`rt_bound_count` counts the live entries of all binding vectors by a hash
+of the symbol's address (the collector does not move objects). A thread's
+own entries keep their bucket nonzero, so a zero bucket means the global
+value; the read and the write of the symbol field test it inline and
+search the vector only otherwise. Without it, a special read searched the
+whole vector: code the evaluator runs became up to 50% slower, and ANSI
+test APPEND.6 exceeded the stall limit of `tests/ansi/run.sh` in CI.
+
 Each pthread has its own binding vector and depth, multiple-value vector and
 count, poll counter, arithmetic scratch, hash cache, pending non-local exit
 state and C handler chain. Switching green threads installs the saved vector

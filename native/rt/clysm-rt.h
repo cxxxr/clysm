@@ -79,7 +79,9 @@ void rt_park(void *low);
 #define RT_FOREIGN_ENTER(saved) do { __builtin_unwind_init(); (void)setjmp(saved); rt_park(rt_stack_pointer()); } while (0)
 void rt_resume(void);
 void rt_safepoint_slow(void);
-static inline void rt_safepoint(void) {
+/* (always_inline: every function entry and loop polls, and GCC does not
+ * inline a plain static inline function at -O1) */
+static inline __attribute__((always_inline)) void rt_safepoint(void) {
   if (RT_UNLIKELY(atomic_load_explicit(&rt_stopping, memory_order_relaxed))) rt_safepoint_slow();
 }
 void *rt_callback_enter(void);
@@ -88,8 +90,20 @@ void rt_heap_unlock(void);
 void rt_stop_world(void);
 void rt_start_world(void);
 void rt_scan_threads(void (*scan)(void *, void *));
-R rt_special_get(R sym, R *global);
-void rt_special_set(R sym, R *global, R value);
+/* Deep binding: a special's value is its latest entry on the thread's
+ * binding stack, else the global one. rt_bound_count (os.c) counts the live
+ * entries by bucket of the symbol's address (the collector does not move
+ * objects); a zero count means no entry to search for. */
+#define RT_BOUND_BUCKETS 4096
+#define RT_BOUND_BUCKET(sym) ((u32)(((sym) >> 4) ^ ((sym) >> 16)) & (RT_BOUND_BUCKETS - 1))
+extern _Atomic u32 rt_bound_count[RT_BOUND_BUCKETS];
+static inline __attribute__((always_inline)) int rt_bound_p(R sym) {
+  return atomic_load_explicit(&rt_bound_count[RT_BOUND_BUCKET(sym)], memory_order_relaxed) != 0;
+}
+R rt_special_get_slow(R sym, R *global);
+static inline __attribute__((always_inline)) R rt_special_get(R sym, R *global) {
+  return RT_LIKELY(!rt_bound_p(sym)) ? *global : rt_special_get_slow(sym, global);
+}
 void rt_bind(R sym, R value);
 void rt_unbind(u32 depth);
 
@@ -163,6 +177,13 @@ static inline void rt_wb_range(R o, const void *p, u64 n) {
   if (!n || !rt_old_p(o)) return;
   u64 c0 = ((R)p - rt_heap_base) >> 9, c1 = ((R)p + n - 1 - rt_heap_base) >> 9;
   for (; c0 <= c1; c0++) __atomic_store_n(&rt_cards[c0], 1, __ATOMIC_RELAXED);
+}
+/* (GLOBAL: the value field of the symbol SYM) */
+void rt_special_set_slow(R sym, R *global, R value);
+static inline __attribute__((always_inline)) void rt_special_set(R sym, R *global, R value) {
+  if (RT_UNLIKELY(rt_bound_p(sym))) { rt_special_set_slow(sym, global, value); return; }
+  *global = value;
+  rt_wb(sym, global, value);
 }
 /* zeroed, SIZE a constant mostly */
 static inline R rt_alloc_z(u32 tid, u64 size) {
