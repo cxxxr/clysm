@@ -1,6 +1,6 @@
 # Clysm UI フレームワーク マニュアル
 
-Clysm UI は、Common Lisp で書いたプログラムを WebAssembly にコンパイルして、ブラウザやデスクトップ（Electron）で動く GUI アプリケーションにするためのフレームワークです。LispWorks の CAPI と、McCLIM（CLIM）を参考にしています。
+Clysm UI は、Common Lisp で書いたプログラムを WebAssembly にコンパイルして、ブラウザやデスクトップ（Electron、または Clairn で描くネイティブの実行ファイル）で動く GUI アプリケーションにするためのフレームワークです。LispWorks の CAPI と、McCLIM（CLIM）を参考にしています。
 
 このマニュアルは2部に分かれています。
 
@@ -26,6 +26,7 @@ Clysm UI は、Common Lisp で書いたプログラムを WebAssembly にコン�
 15. [開発とテスト](guide/15-development.md) — REPL での開発、ブラウザなしのテスト、バックエンド
 16. [見た目](guide/16-styling.md) — テーマと CSS
 17. [付録: CAPI・CLIM との対応](guide/17-capi-and-clim.md)
+18. [ネイティブのデスクトップアプリケーション（Clairn）](guide/18-native.md) — ブラウザも Electron もない実行ファイルにする
 
 ## リファレンス
 
