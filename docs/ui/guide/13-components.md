@@ -104,6 +104,19 @@
 (mapcar (lambda (todo) (keyed todo (todo-item todo))) *todos*)
 ```
 
+何千もの行を並べるときは `virtual-list` を使います。行の高さがすべて同じ（`:row-height`）なら、スクロールされている位置から見えている行がわかるので、その行（と上下に `:overscan` 行ずつ）だけを作ります。スクロールのたびに見えている行が変わったときだけ描き直し、残る行はキー（既定は番号）で前のノードをそのまま使います。行は、項目とその番号から行のマークアップを返す関数で作ります。スクロールする要素は縦のパディングを持たないようにします。
+
+```lisp
+;;; example: virtual-list
+(defcomponent log-view (lines)
+  (virtual-list lines (lambda (line i) (:div :class "line" (format nil "~D~A " (1+ i) line)))
+                :class "log" :row-height 60 :overscan 2))
+
+(mount (log-view (make-list 100000 :initial-element "行")) "#app")
+```
+
+`make-virtual-view` で作ったものを `:view` に渡すと、`reveal-row` でその番号の行が見えるようにスクロールできます。
+
 ## 13.4 新しい種類のペインを作る
 
 ペインは、`pane` のサブクラス（`defmodel`）と、そのペインを表示するマークアップを返す `render-pane` のメソッドで作ります。

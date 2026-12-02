@@ -324,6 +324,127 @@ says: by default the data and the interface."))
           (:span (text-of (button-text pane))))))
 
 ;;; ------------------------------------------------------------------
+;;; Virtual lists: only the rows in view are on the display
+;;;
+;;; A list of many rows of one height (VIRTUAL-LIST, or a LIST-PANEL with
+;;; :VIRTUAL) is an element that scrolls, the scroller, around one as tall
+;;; as all the rows, the body.  The body has only the rows in view and a few
+;;; more above and below them (the overscan), after a padding as tall as the
+;;; rows above them.  The scroll events of the scroller (its scrollTop and
+;;; clientHeight) tell which rows are in view: when those change, the rows
+;;; are rendered again, and the rows that stay keep their nodes.
+
+(defstruct (virtual-view (:constructor make-virtual-view ()))
+  "Where a virtual list is scrolled to (see VIRTUAL-LIST and REVEAL-ROW)."
+  (node nil)              ; the scroller on the display
+  (top 0)                 ; its scrollTop
+  (height nil)            ; its clientHeight, once known
+  (row-height 24)
+  (overscan 8)
+  (count 0)               ; the number of rows
+  (range nil)             ; (start . end) of the rows rendered
+  (version (make-cell 0)))
+
+(defun virtual-range (view)
+  "(start . end) of the rows of VIEW to render: those in view and the overscan."
+  (let* ((h (virtual-view-row-height view))
+         (count (virtual-view-count view))
+         (height (or (virtual-view-height view)
+                     ;; (until the scroller has been scrolled: the window's)
+                     (nth-value 1 (viewport-size *backend*))))
+         (top (max 0 (min (virtual-view-top view) (- (* count h) height))))
+         (overscan (virtual-view-overscan view)))
+    (cons (max 0 (- (floor top h) overscan))
+          (min count (+ (ceiling (+ top height) h) overscan)))))
+
+(defun update-virtual-range (view)
+  ;; (the rows are rendered again only when others are to be shown)
+  (unless (equal (virtual-range view) (virtual-view-range view))
+    (incf (cell-value (virtual-view-version view)))))
+
+(defun virtual-scrolled (view event)
+  (let ((top (event-target-get *backend* event "scrollTop"))
+        (height (event-target-get *backend* event "clientHeight")))
+    (when (realp top) (setf (virtual-view-top view) top))
+    (when (and (realp height) (plusp height)) (setf (virtual-view-height view) height))
+    (update-virtual-range view)))
+
+(defun reveal-row (view index)
+  "Scroll the virtual list of VIEW (a VIRTUAL-VIEW) so that its row number
+INDEX is in view."
+  (let* ((node (virtual-view-node view))
+         (h (virtual-view-row-height view))
+         (height (or (virtual-view-height view)
+                     (let ((height (and node (nth-value 3 (node-rect *backend* node)))))
+                       (and (realp height) (plusp height) height))
+                     (nth-value 1 (viewport-size *backend*))))
+         (top (virtual-view-top view))
+         (y (* index h))
+         (new (max 0 (min (cond ((< y top) y)
+                                ((> (+ y h) (+ top height)) (- (+ y h) height))
+                                (t top))
+                          (- (* (virtual-view-count view) h) height)))))
+    (setf (virtual-view-height view) height)
+    (unless (= new top)
+      (setf (virtual-view-top view) new)
+      (when node (node-call *backend* node "scrollTo" 0 new))
+      (update-virtual-range view))
+    nil))
+
+(defcomponent virtual-rows (view items render-row key tag props)
+  ;; (rendered again when the rows in view change: UPDATE-VIRTUAL-RANGE)
+  (cell-value (virtual-view-version view))
+  (let ((h (virtual-view-row-height view))
+        (count (length items)))
+    (setf (virtual-view-count view) count)
+    (let* ((range (virtual-range view))
+           (start (car range))
+           (end (max start (cdr range))))
+      (setf (virtual-view-range view) range)
+      (apply #'element tag
+             (list* :style (format nil "margin:0;padding:~Dpx 0 0 0;height:~Dpx;box-sizing:border-box"
+                                   (* start h) (* count h))
+                    props)
+             (let ((i start))
+               (map 'list (lambda (item)
+                            (prog1 (keyed (if key (funcall key item) i) (funcall render-row item i))
+                              (incf i)))
+                    (subseq items start end)))))))
+
+(defun virtual-list-element (view items render-row
+                             &key (row-height 24) key (tag "div") (body-tag "div") class
+                               props body-props (overscan 8))
+  "The element of a virtual list whose state is VIEW: see VIRTUAL-LIST."
+  (setf (virtual-view-row-height view) row-height
+        (virtual-view-overscan view) overscan)
+  (element tag (list* :class (if class (format nil "ui-virtual-list ~A" class) "ui-virtual-list")
+                      :style "overflow-y:auto"
+                      :on-scroll (lambda (event) (virtual-scrolled view event))
+                      :on-mount (lambda (node) (setf (virtual-view-node view) node))
+                      props)
+           (virtual-rows view items render-row key body-tag body-props)))
+
+(defcomponent virtual-list (items render-row &rest options
+                            &key row-height key tag body-tag class props body-props overscan view
+                            &state (own (make-virtual-view)))
+  "A list of many rows of one height of which only those in view (and
+OVERSCAN more above and below them, 8 by default) are on the display: the
+row of an item of the sequence ITEMS is the node (markup) that RENDER-ROW
+returns for the item and its index, and it must be ROW-HEIGHT pixels tall
+(24 by default).  The element TAG (\"div\" by default) with the CSS class
+CLASS and the properties PROPS scrolls (it has no vertical padding); in it
+the rows are in the element BODY-TAG (\"div\" by default) with the
+properties BODY-PROPS:
+  (virtual-list commands (lambda (command i) (:li :class \"command\" command))
+                :class \"commands\" :body-tag \"ul\" :row-height 24)
+The rows have the key their index has, or the value of the function KEY of
+the item.  VIEW, a VIRTUAL-VIEW of MAKE-VIRTUAL-VIEW, is where the list is
+scrolled to: for REVEAL-ROW."
+  (apply #'virtual-list-element (or view own) items render-row
+         (loop for (name value) on options by #'cddr
+               unless (or (eq name :view) (null value)) append (list name value))))
+
+;;; ------------------------------------------------------------------
 ;;; Choices: panes that show items, some of which are selected
 
 (defmodel choice (pane callbacks)
@@ -433,11 +554,18 @@ True if KEY was one of them."
            (when event (stop-event *backend* event))
            (unless (eql target index)
              (select-item choice (nth target items))
-             (reveal-selection *backend* event))
+             (reveal-item choice target event))
            t)
           ((and (equal key "Enter") current)
            (activate-item choice current)
            t))))
+
+(defgeneric reveal-item (choice index event)
+  (:documentation "Scroll the item number INDEX of the visible items of CHOICE,
+selected by the key EVENT, into view.")
+  (:method (choice index event)
+    (declare (ignore index))
+    (reveal-selection *backend* event)))
 
 (defun item-element (choice item node)
   "NODE, the element of ITEM, as a presentation if the items of CHOICE are."
@@ -456,9 +584,17 @@ True if KEY was one of them."
    ;; what the user typed there are shown
    (filter :initarg :filter :initform nil :accessor list-panel-filter)
    ;; what the user typed in the field of the filter
-   (filter-text :initform "" :accessor list-panel-filter-text))
+   (filter-text :initform "" :accessor list-panel-filter-text)
+   ;; true to have only the items in view on the display (a list of many
+   ;; items): every item is then ROW-HEIGHT pixels tall
+   (virtual :initarg :virtual :initform nil :accessor list-panel-virtual)
+   ;; the height of an item of a virtual list, in pixels
+   (row-height :initarg :row-height :initform 28 :accessor list-panel-row-height)
+   ;; where the virtual list is scrolled to
+   (view :initform (make-virtual-view) :reader list-panel-view))
   (:default-initargs :stretch t)
-  (:documentation "A list of items."))
+  (:documentation "A list of items.  With :VIRTUAL, only the items in view are on the
+display (see VIRTUAL-LIST)."))
 
 (defun item-text (pane item)
   (let ((printed (print-item pane item)))
@@ -487,24 +623,45 @@ True if KEY was one of them."
             list))
         list)))
 
+(defun list-item (pane item &optional index count)
+  "The element of ITEM of the list PANE; in a virtual list, that of number
+INDEX of COUNT items."
+  (let ((selected (item-selected-p pane item)))
+    (item-element
+     pane item
+     (html
+       (:li :class (if selected "ui-item selected" "ui-item") :role "option"
+            :aria-selected (if selected "true" "false")
+            :aria-setsize (and index count) :aria-posinset (and index (1+ index))
+            :style (and index (format nil "height:~Dpx;box-sizing:border-box"
+                                      (list-panel-row-height pane)))
+            :on-click (lambda (&optional event) (click-item pane item event))
+            :on-dblclick (lambda (&optional event)
+                           (declare (ignore event))
+                           (activate-item pane item))
+         (print-item pane item))))))
+
 (defun render-list (pane)
-  (html
-    (:ul :class "ui-list-panel" :role "listbox" :tabindex (if (pane-enabled pane) 0 -1)
-         :aria-multiselectable (if (multiple-selection-p pane) "true" nil)
-         :on-keydown (lambda (&optional event)
-                       (move-selection pane (event-get *backend* event "key") event))
-      (mapcar (lambda (item)
-                (let ((selected (item-selected-p pane item)))
-                  (item-element
-                   pane item
-                   (:li :class (if selected "ui-item selected" "ui-item") :role "option"
-                        :aria-selected (if selected "true" "false")
-                        :on-click (lambda (&optional event) (click-item pane item event))
-                        :on-dblclick (lambda (&optional event)
-                                       (declare (ignore event))
-                                       (activate-item pane item))
-                     (print-item pane item)))))
-              (choice-visible-items pane)))))
+  (let ((props (list :role "listbox" :tabindex (if (pane-enabled pane) 0 -1)
+                     :aria-multiselectable (if (multiple-selection-p pane) "true" nil)
+                     :on-keydown (lambda (&optional event)
+                                   (move-selection pane (event-get *backend* event "key") event))))
+        (items (choice-visible-items pane)))
+    (if (list-panel-virtual pane)
+        (let ((count (length items)))
+          (virtual-list-element (list-panel-view pane) items
+                                (lambda (item index) (list-item pane item index count))
+                                :row-height (list-panel-row-height pane)
+                                :class "ui-list-panel" :props props
+                                :body-tag "ul" :body-props '(:role "presentation")))
+        (apply #'element "ul" (list* :class "ui-list-panel" props)
+               (mapcar (lambda (item) (list-item pane item)) items)))))
+
+(defmethod reveal-item ((pane list-panel) index event)
+  (let ((view (list-panel-view pane)))
+    (if (and (list-panel-virtual pane) (virtual-view-node view))
+        (reveal-row view index)
+        (call-next-method))))
 
 ;;; a table
 

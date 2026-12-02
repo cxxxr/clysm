@@ -123,8 +123,11 @@
   background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-radius);
 }
 .ui-tree-view ul { margin: 0; padding: 0; list-style: none; }
+/* (a virtual list: its rows are where their index says) */
+.ui-virtual-list.ui-list-panel { padding-top: 0; padding-bottom: 0; }
+.ui-virtual-list.ui-list-panel > ul { list-style: none; }
 .ui-item { padding: 4px 8px; border-radius: calc(var(--ui-radius) - 2px); cursor: default; user-select: none; }
-.ui-list-panel > .ui-item, .ui-tree-view .ui-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-list-panel > .ui-item, .ui-virtual-list.ui-list-panel .ui-item, .ui-tree-view .ui-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-item:hover { background: var(--ui-hover); }
 .ui-item.selected { background: var(--ui-selected); }
 :is(.ui-list-panel, .ui-tree-view, .ui-multi-column-list-panel):focus-visible .ui-item.selected {

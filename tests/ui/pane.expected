@@ -1048,3 +1048,27 @@ output: "ZedCommand: frobnicateNo command: frobnicateCommand: greet nobody\"nobo
 log: (:PAINT :RED)
 history: "greet nobody"
 interactors left: 0, command output: NIL
+-- mounted: 34 rows, "item 0" .. "item 33", body "margin:0;padding:0px 0 0 0;height:20000px;box-sizing:border-box"
+-- scrolled to 2000: 18 rows, "item 96" .. "item 113", body "margin:0;padding:1920px 0 0 0;height:20000px;box-sizing:border-box"
+scrolled by 30 px: (created removed) (2 1)
+-- scrolled to 2030: 19 rows, "item 97" .. "item 115", body "margin:0;padding:1940px 0 0 0;height:20000px;box-sizing:border-box"
+scrolled by 5 px: NIL
+-- 50 items: 14 rows, "item 36" .. "item 49", body "margin:0;padding:720px 0 0 0;height:1000px;box-sizing:border-box"
+-- 1 item: 1 rows, "only" .. "only", body "margin:0;padding:0px 0 0 0;height:20px;box-sizing:border-box"
+-- no items: 0 rows, NIL .. NIL, body "margin:0;padding:0px 0 0 0;height:0px;box-sizing:border-box"
+scroller: (:TABINDEX 0 :ROLE "listbox" :STYLE "flex:1 1 0;overflow-y:auto"
+           :CLASS "ui-pane ui-virtual-list ui-list-panel")
+first row: (:LI
+            (:STYLE "height:25px;box-sizing:border-box" :ARIA-POSINSET 1
+             :ARIA-SETSIZE 500 :ARIA-SELECTED "false" :ROLE "option" :CLASS
+             "ui-item")
+            "0")
+-- list-panel: 32 rows, "0" .. "31", body "margin:0;padding:0px 0 0 0;height:12500px;box-sizing:border-box"
+End: 499, scrolled: ((:CALL :DIV "scrollTo" 0 11900))
+-- after End: 32 rows, "468" .. "499", body "margin:0;padding:11700px 0 0 0;height:12500px;box-sizing:border-box"
+selected: ("499")
+ArrowUp: 498, scrolled: NIL
+Home: 0, scrolled: ((:CALL :DIV "scrollTo" 0 0))
+-- after Home: 12 rows, "0" .. "11", body "margin:0;padding:0px 0 0 0;height:12500px;box-sizing:border-box"
+ArrowDown 4 times: 4, scrolled: ((:CALL :DIV "scrollTo" 0 25))
+clicked: 2

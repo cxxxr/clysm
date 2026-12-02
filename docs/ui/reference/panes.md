@@ -7,6 +7,7 @@
 - Panes: [`pane`](#pane), [`render-pane`](#render-pane), [`pane-mounted`](#pane-mounted), [`pane-unmounted`](#pane-unmounted), [`pane-node`](#pane-node), [`callbacks`](#callbacks)
 - Text: [`title-pane`](#title-pane), [`display-pane`](#display-pane), [`text-input-pane`](#text-input-pane), [`multi-line-text-input-pane`](#multi-line-text-input-pane)
 - Buttons: [`push-button`](#push-button), [`check-button`](#check-button)
+- Virtual lists: only the rows in view are on the display: [`virtual-view`](#virtual-view), [`reveal-row`](#reveal-row), [`virtual-list`](#virtual-list)
 - Choices: panes that show items, some of which are selected: [`choice`](#choice), [`choice-selected-items`](#choice-selected-items), [`choice-selected-item`](#choice-selected-item), [`(setf choice-selected-items)`](#choice-selected-items), [`(setf choice-selected-item)`](#choice-selected-item), [`list-panel`](#list-panel), [`multi-column-list-panel`](#multi-column-list-panel), [`option-pane`](#option-pane), [`radio-button-panel`](#radio-button-panel), [`check-button-panel`](#check-button-panel), [`tree-view`](#tree-view), [`tree-view-roots`](#tree-view-roots), [`(setf tree-view-roots)`](#tree-view-roots), [`tree-view-expanded-p`](#tree-view-expanded-p), [`(setf tree-view-expanded-p)`](#tree-view-expanded-p)
 - Ranges: [`range`](#range), [`slider`](#slider), [`progress-bar`](#progress-bar)
 - Markup in a pane: [`application-pane`](#application-pane)
@@ -219,6 +220,59 @@ A check box.  Its callback is called with whether it is selected.
 Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
+## Virtual lists: only the rows in view are on the display
+
+<a id="virtual-view"></a>
+### virtual-view
+
+*Structure*
+
+Where a virtual list is scrolled to (see `virtual-list` and `reveal-row`).
+
+Constructor: `(:constructor make-virtual-view ())`
+
+
+<a id="reveal-row"></a>
+### reveal-row
+
+*Function*
+
+```lisp
+(reveal-row view index)
+```
+
+Scroll the virtual list of `view` (a `virtual-view`) so that its row number
+`index` is in view.
+
+
+<a id="virtual-list"></a>
+### virtual-list
+
+*Component*
+
+```lisp
+(virtual-list items render-row &rest options &key row-height key tag body-tag class props body-props overscan view &state (own (make-virtual-view)))
+```
+
+A list of many rows of one height of which only those in view (and
+`overscan` more above and below them, 8 by default) are on the display: the
+row of an item of the sequence `items` is the node (markup) that `render-row`
+returns for the item and its index, and it must be `row-height` pixels tall
+(24 by default).  The element `tag` ("div" by default) with the CSS class
+`class` and the properties `props` scrolls (it has no vertical padding); in it
+the rows are in the element `body-tag` ("div" by default) with the
+properties `body-props`:
+
+```lisp
+(virtual-list commands (lambda (command i) (:li :class "command" command))
+              :class "commands" :body-tag "ul" :row-height 24)
+```
+
+The rows have the key their index has, or the value of the function `key` of
+the item.  `view`, a `virtual-view` of `make-virtual-view`, is where the list is
+scrolled to: for `reveal-row`.
+
+
 ## Choices: panes that show items, some of which are selected
 
 <a id="choice"></a>
@@ -300,12 +354,15 @@ Select `item` of `choice`, and nothing else (`nil`: nothing).
 
 Superclasses: [`choice`](#choice)
 
-A list of items.
+A list of items.  With `:virtual`, only the items in view are on the
+display (see `virtual-list`).
 
 | Slot | Initargs | Default | Accessors | Description |
 |---|---|---|---|---|
 | filter | `:filter` | `nil` | [`list-panel-filter`](#list-panel) | true to show a field above the list: only the items whose text contains what the user typed there are shown |
 | filter-text |  | `""` | [`list-panel-filter-text`](#list-panel) | what the user typed in the field of the filter |
+| virtual | `:virtual` | `nil` | [`list-panel-virtual`](#list-panel) | true to have only the items in view on the display (a list of many items): every item is then `row-height` pixels tall |
+| row-height | `:row-height` | `28` | [`list-panel-row-height`](#list-panel) | the height of an item of a virtual list, in pixels |
 
 Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
@@ -331,7 +388,7 @@ returns for an item — numbers by size, everything else as text.
 | sort-column | `:sort-column` | `nil` | [`list-panel-sort-column`](#multi-column-list-panel) | the index of the column the items are sorted by (`nil`: as they are) |
 | sort-descending | `:sort-descending` | `nil` | [`list-panel-sort-descending`](#multi-column-list-panel) | true if they are sorted from the largest to the smallest |
 
-Inherited initargs: `:filter` from [`list-panel`](#list-panel); `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:filter`, `:virtual`, `:row-height` from [`list-panel`](#list-panel); `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="option-pane"></a>

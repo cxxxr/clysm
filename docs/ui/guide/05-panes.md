@@ -140,6 +140,17 @@
 (display (make-instance 'fruit-chooser))
 ```
 
+項目が多いリスト（数千以上）には `:virtual t` を付けます。見えている項目（と上下に 8 つずつ）だけがページに置かれ、スクロールすると置かれる項目が入れ替わるので、項目の数によらず速く表示されます。項目の高さはすべて `:row-height`（ピクセル、既定は 28）になります。キーで動かした選択は、置かれていない項目でもスクロールして見えるようにします。
+
+```lisp
+;;; example: virtual-list-panel
+(contain (make-instance 'list-panel
+                        :items (loop for i from 1 to 10000 collect i)
+                        :virtual t :row-height 30 :height 300))
+```
+
+マークアップの中で使うには `virtual-list` です（[コンポーネント](13-components.md#133-キーと描き直し)）。
+
 ### multi-column-list-panel
 
 列のある表です。`:columns` は列の指定のリストで、各列は `(:title 見出し :width 幅 :adjust 揃え :sort 並べ替え)` です。`:column-function` は、項目からその行の列の値のリストを返す関数です。`:sort` を `t` にした列は、見出しをクリックすると昇順、降順、元の順と並べ替わります（数は大きさで、ほかは文字列で比べます）。`:sort` に関数を書くと、項目からその関数が返す値で並べます。
