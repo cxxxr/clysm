@@ -190,7 +190,7 @@
 
 ## 7.6 ポップアップメニュー
 
-`(popup-menu items x y)` は、ページの位置 `x`、`y` にメニューを出します。項目は、メニュー項目（`make-menu-item`）、コマンドの名前、`(コマンド 引数...)`、`:separator` です。
+`(popup-menu items x y)` は、ページの位置 `x`、`y` にメニューを出します（Clairn のネイティブ版では OS のポップアップのウィンドウに出ます。[18章](18-native.md)）。項目は、メニュー項目（`make-menu-item`）、コマンドの名前、`(コマンド 引数...)`、`:separator` です。
 
 ```lisp
 (popup-menu (list (make-menu-item "コピー" (lambda () (copy-selection)))

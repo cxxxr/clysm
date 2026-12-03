@@ -117,7 +117,7 @@
    "NODE-FOLLOWS-P" "REQUEST-FLUSH" "RESOLVE-CONTAINER"
    "EVENT-GET" "EVENT-TARGET-GET" "STOP-EVENT" "NODE-CALL" "NODE-RECT" "OVERLAY-CONTAINER"
    "SET-GLOBAL-LISTENER" "SET-TITLE" "PREVIOUS-SIBLING-SIZE"
-   "CAPTURE-POINTER" "VIEWPORT-SIZE" "BEGIN-DRAG" "DRAG-FILES-P" "EVENT-FILES" "REVEAL-SELECTION" "EVENT-POSITION" "NATIVE-MENUS-P" "*ERROR-MESSAGE-FUNCTION*"
+   "CAPTURE-POINTER" "VIEWPORT-SIZE" "BEGIN-DRAG" "DRAG-FILES-P" "EVENT-FILES" "REVEAL-SELECTION" "EVENT-POSITION" "NATIVE-MENUS-P" "DISPLAY-POPUP-MENU" "*ERROR-MESSAGE-FUNCTION*"
    "DISPLAY-SYSTEM-WINDOW" "CLOSE-SYSTEM-WINDOW" "RAISE-SYSTEM-WINDOW"
    "*PASTE-FUNCTION*" "*PASTE-PROMPT*" "CAN-WAIT-P" "WAIT-FOR" "WAIT-FOR-ANSWER" "*RESTART-CHOOSER*" "BACKEND-WAITER"
    "BACKEND-MESSAGE-BOX" "BACKEND-USER-DATA-FILE" "BACKEND-ADD-RECENT-DOCUMENT"
@@ -199,6 +199,15 @@ drawing (an OUTPUT-PANE) it happened on."))
 (defgeneric native-menus-p (backend)
   (:documentation "True if the menus of the commands are shown outside the page.")
   (:method (backend) nil))
+(defgeneric display-popup-menu (backend items x y)
+  (:documentation "Show a menu of ITEMS (menu items and :SEPARATOR, as POPUP-MENU
+resolves them) at X, Y of the window of BACKEND, outside the page (a popup
+window of the system): true if BACKEND did.  NIL (the default): POPUP-MENU
+shows the menu in the page.  The function of the chosen item is called
+inside WITH-ERROR-DIALOG.")
+  (:method (backend items x y)
+    (declare (ignore backend items x y))
+    nil))
 (defgeneric can-wait-p (backend)
   (:documentation "True if WAIT-FOR can wait now.")
   (:method (backend) nil))
