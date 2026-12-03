@@ -190,6 +190,23 @@ instance of it the value of *BACKEND*."))
 (defmethod viewport-size ((backend dom-backend))
   (values (js:get (js:global) "innerWidth") (js:get (js:global) "innerHeight")))
 
+(sys::%defvar-host *drag-has-files*
+  (js:eval "(event) => !!(event.dataTransfer && Array.prototype.includes.call(event.dataTransfer.types, 'Files'))"))
+
+(defmethod drag-files-p ((backend dom-backend) event)
+  (js:funcall *drag-has-files* event))
+
+(sys::%defvar-host *dropped-file-names*
+  (js:eval "(event) => event.dataTransfer ? Array.from(event.dataTransfer.files, (f) => f.name) : []"))
+
+(defun js-strings (array)
+  "The Lisp list of the strings of the JavaScript ARRAY."
+  (loop for i below (js:get array "length") collect (js:get array i)))
+
+(defmethod event-files ((backend dom-backend) event)
+  ;; (a page is not told where they are: their names)
+  (js-strings (js:funcall *dropped-file-names* event)))
+
 (defmethod begin-drag ((backend dom-backend) event text)
   ;; (without data, some browsers do not start the drag)
   (let ((transfer (js:get event "dataTransfer")))

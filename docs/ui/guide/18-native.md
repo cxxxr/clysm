@@ -366,7 +366,7 @@ Clairn の例のアドレス帳では、実行ファイルが 148 MB、同梱す
 | `add-recent-document` | `~/.local/share/recently-used.xbel` | ○ | — |
 | ウィンドウのクラス（Wayland の app_id、X11 の WM_CLASS） | プログラムの名前（下） | ○ | — |
 | 日本語などの入力メソッド（変換中の文字の表示） | — （確定した文字は入る） | ○ | ○ |
-| ファイルのドラッグ＆ドロップ | — | ○ | ○ |
+| ファイルのドラッグ＆ドロップ（`:drop-callback`） | ○ | ○ | ○（ファイルの名前だけ） |
 | 自分で描く要素、別のスレッド | ○（18.7） | — | — |
 
 Clairn での `message-box` は OS のメッセージボックス（SDL3。Linux では zenity、kdialog、X11 の順）で、押されるまで待ちます。`type` の `"error"` と `"warning"` はその種類のアイコンに、ほかは情報になります。題名はウィンドウの題名です。zenity も kdialog もなく X11 のディスプレイもないときと、環境変数 `CLAIRN_MESSAGE_BOX=builtin` のときは、ページの中のダイアログを出してすぐに `cancel` を返します（Clairn は処理の途中で待てません）。

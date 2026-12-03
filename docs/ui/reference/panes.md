@@ -45,6 +45,7 @@ tooltip, `class` additional CSS classes.
 | max-height | `:max-height` | `nil` | [`pane-max-height`](#pane) | the largest height it gets |
 | stretch | `:stretch` | `nil` | [`pane-stretch`](#pane) | whether it takes the free space of its row or column: T, or a weight |
 | pane-menu | `:pane-menu` | `nil` | [`pane-menu`](#pane) | the menu of the pane (right click): a menu, the name of one of the interface, or a function of the pane that returns the items of a popup menu (see `popup-menu`) |
+| drop-callback | `:drop-callback` | `nil` | [`pane-drop-callback`](#pane) | a function of the pane and a list of the paths of the files dropped on it (from the system's file manager, another application), or `nil` |
 
 
 <a id="render-pane"></a>
@@ -123,7 +124,7 @@ A line of text.
 |---|---|---|---|---|
 | text | `:text` | `""` | [`title-pane-text`](#title-pane) | the text: a string, or a number or other object that is printed |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="display-pane"></a>
@@ -139,7 +140,7 @@ Text of several lines that the user reads.
 |---|---|---|---|---|
 | text | `:text` | `""` | [`display-pane-text`](#display-pane) | the text; a newline in it starts a new line |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="text-input-pane"></a>
@@ -161,7 +162,7 @@ A line of text that the user edits.
 | change-callback | `:change-callback` | `nil` | [`text-input-pane-change-callback`](#text-input-pane) | called with the text whenever the user changes it |
 | navigates | `:navigates` | `nil` | [`text-input-pane-navigates`](#text-input-pane) | a choice (a list) whose selection the arrow keys move while the user types here |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="multi-line-text-input-pane"></a>
@@ -177,7 +178,7 @@ Text of several lines that the user edits.
 |---|---|---|---|---|
 | rows | `:rows` | `4` | [`text-input-pane-rows`](#multi-line-text-input-pane) | how many lines high it is |
 
-Inherited initargs: `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 ## Buttons
@@ -199,7 +200,7 @@ A button.  Its callback is called with its `data` (by default its text).
 | command | `:command` | `nil` | [`button-command`](#push-button) | the name of a command, or (name argument...): the button invokes it, has its label and is enabled while the command is |
 | default-p | `:default-p` | `nil` | [`button-default-p`](#push-button) | true for the button that answers its dialog: it is emphasized |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="check-button"></a>
@@ -217,7 +218,7 @@ A check box.  Its callback is called with whether it is selected.
 | selected | `:selected` | `nil` | [`button-selected`](#check-button) | whether it is checked |
 | callback | `:callback` | `nil` | [`button-callback`](#push-button) | called with whether it is checked when the user changes it |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 ## Virtual lists: only the rows in view are on the display
@@ -296,7 +297,7 @@ some: lists, tables, trees, option panes, button panels, tabs, graphs.
 | action-callback | `:action-callback` | `nil` | [`choice-action-callback`](#choice) | called with the item that was double-clicked (or Enter pressed on) |
 | presentation-type | `:presentation-type` | `nil` | [`choice-presentation-type`](#choice) | if true, the items are presentations of this type (T: `presentation-type-of`; a function: of what it returns for the item) |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="choice-selected-items"></a>
@@ -364,7 +365,7 @@ display (see `virtual-list`).
 | virtual | `:virtual` | `nil` | [`list-panel-virtual`](#list-panel) | true to have only the items in view on the display (a list of many items): every item is then `row-height` pixels tall |
 | row-height | `:row-height` | `28` | [`list-panel-row-height`](#list-panel) | the height of an item of a virtual list, in pixels |
 
-Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 Default initargs: `:stretch t`
 
@@ -388,7 +389,7 @@ returns for an item — numbers by size, everything else as text.
 | sort-column | `:sort-column` | `nil` | [`list-panel-sort-column`](#multi-column-list-panel) | the index of the column the items are sorted by (`nil`: as they are) |
 | sort-descending | `:sort-descending` | `nil` | [`list-panel-sort-descending`](#multi-column-list-panel) | true if they are sorted from the largest to the smallest |
 
-Inherited initargs: `:filter`, `:virtual`, `:row-height` from [`list-panel`](#list-panel); `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:filter`, `:virtual`, `:row-height` from [`list-panel`](#list-panel); `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="option-pane"></a>
@@ -400,7 +401,7 @@ Superclasses: [`choice`](#choice)
 
 A menu that shows the selected one of its items.
 
-Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="radio-button-panel"></a>
@@ -416,7 +417,7 @@ A button for every item, one of which is selected.
 |---|---|---|---|---|
 | orientation | `:orientation` | `:row` | [`button-panel-orientation`](#radio-button-panel) | `:row` or `:column` |
 
-Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="check-button-panel"></a>
@@ -428,7 +429,7 @@ Superclasses: [`radio-button-panel`](#radio-button-panel)
 
 A check box for every item.
 
-Inherited initargs: `:orientation` from [`radio-button-panel`](#radio-button-panel); `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:orientation` from [`radio-button-panel`](#radio-button-panel); `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 Default initargs: `:interaction :multiple-selection`
 
@@ -447,7 +448,7 @@ The items `:roots` and what `children-function` returns for them, as a tree.
 | children-function | `:children-function` | `(constantly nil)` | [`tree-view-children-function`](#tree-view) | a function of an item that returns the items under it |
 | expandp-function | `:expandp-function` | `(constantly nil)` | [`tree-view-expandp-function`](#tree-view) | a function of an item: whether it is open before the user says so |
 
-Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 Default initargs: `:stretch t`
 
@@ -514,7 +515,7 @@ The superclass of the panes that show a number between `start` and `end`.
 | end | `:end` | `100` | [`range-end`](#range) | the largest value |
 | value | `:value` | `0` | [`range-value`](#range) | the value |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="slider"></a>
@@ -531,7 +532,7 @@ A number between `start` and `end` that the user sets.
 | step | `:step` | `1` | [`slider-step`](#slider) | the steps in which the value changes |
 | callback | `:callback` | `nil` | [`slider-callback`](#slider) | called with the value when the user moves the slider |
 
-Inherited initargs: `:start`, `:end`, `:value` from [`range`](#range); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:start`, `:end`, `:value` from [`range`](#range); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="progress-bar"></a>
@@ -543,7 +544,7 @@ Superclasses: [`range`](#range)
 
 How far something is, from `start` to `end`.
 
-Inherited initargs: `:start`, `:end`, `:value` from [`range`](#range); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:start`, `:end`, `:value` from [`range`](#range); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 ## Markup in a pane
@@ -562,7 +563,7 @@ HTML and `present`); it is called again when state it read has changed.
 |---|---|---|---|---|
 | display-function | `:display-function` | `(constantly nil)` | [`application-pane-display-function`](#application-pane) | a function of the pane that returns what it shows: a node or a list of nodes |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 Default initargs: `:stretch t`
 
@@ -582,7 +583,7 @@ A row of buttons for commands.
 |---|---|---|---|---|
 | items | `:items` | `nil` | [`toolbar-items`](#toolbar) | the names of commands, (name argument...), panes and `:separator` |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 ## Menus (the :MENUS and :MENU-BAR of DEFINE-INTERFACE)
@@ -667,7 +668,7 @@ A pane that arranges the panes of its `description`.
 | adjust | `:adjust` | `nil` | [`layout-adjust`](#layout) | where the panes are across the direction of the layout: `nil` (each kind of pane as usual), `:start`, `:center`, `:end` or `:stretch` |
 | gap | `:gap` | `nil` | [`layout-gap`](#layout) | the space between the panes: pixels or a CSS length (`nil`: the usual) |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 Default initargs: `:stretch t`
 
@@ -681,7 +682,7 @@ Superclasses: [`layout`](#layout)
 
 The panes one below the other.
 
-Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="row-layout"></a>
@@ -693,7 +694,7 @@ Superclasses: [`layout`](#layout)
 
 The panes side by side.
 
-Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="grid-layout"></a>
@@ -710,7 +711,7 @@ columns (`nil`: as wide as needed); by default the last column takes the rest.
 |---|---|---|---|---|
 | columns | `:columns` | `2` | [`grid-layout-columns`](#grid-layout) | how many panes there are in a row |
 
-Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="switchable-layout"></a>
@@ -726,7 +727,7 @@ Shows one of its panes, `visible-child` (by default the first).
 |---|---|---|---|---|
 | visible-child | `:visible-child` | `nil` | [`switchable-layout-visible-child`](#switchable-layout) | the pane it shows (or the name of one in the interface) |
 
-Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="tab-layout"></a>
@@ -743,7 +744,7 @@ pane of the selected one.
 |---|---|---|---|---|
 | visible-child-function | `:visible-child-function` | `#'second` | [`tab-layout-visible-child-function`](#tab-layout) | a function of an item that returns its pane (or the name of one) |
 
-Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks); `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout)
+Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks); `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout)
 
 Default initargs: `:print-function #'first`
 
@@ -759,7 +760,7 @@ Superclasses: [`text-input-pane`](#text-input-pane)
 
 A text input pane that hides what is typed.
 
-Inherited initargs: `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 Default initargs: `:password t`
 
@@ -773,7 +774,7 @@ Superclasses: [`multi-line-text-input-pane`](#multi-line-text-input-pane)
 
 Text of many lines that the user edits, in a fixed-width font.
 
-Inherited initargs: `:rows` from [`multi-line-text-input-pane`](#multi-line-text-input-pane); `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:rows` from [`multi-line-text-input-pane`](#multi-line-text-input-pane); `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 Default initargs: `:rows 12 :class "ui-editor-pane" :stretch t`
 
@@ -792,7 +793,7 @@ same interface.  Its callback is called with its data when it is selected.
 |---|---|---|---|---|
 | group | `:group` | `nil` | [`radio-button-group`](#radio-button) | the buttons with the same `group` (any object) exclude each other |
 
-Inherited initargs: `:text`, `:selected`, `:callback` from [`check-button`](#check-button); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:text`, `:selected`, `:callback` from [`check-button`](#check-button); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="push-button-panel"></a>
@@ -809,7 +810,7 @@ the item whose button was pressed.
 |---|---|---|---|---|
 | orientation | `:orientation` | `:row` | [`button-panel-orientation`](#radio-button-panel) | `:row` or `:column` |
 
-Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="text-input-choice"></a>
@@ -825,7 +826,7 @@ A text input pane with a list of texts to choose from.
 |---|---|---|---|---|
 | items | `:items` | `nil` | [`collection-items`](#choice) | what the user can choose instead of typing |
 
-Inherited initargs: `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:text`, `:placeholder`, `:password`, `:read-only`, `:callback`, `:change-callback`, `:navigates` from [`text-input-pane`](#text-input-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="browser-pane"></a>
@@ -841,7 +842,7 @@ A pane that shows the page at URL.
 |---|---|---|---|---|
 | url | `:url` | `"about:blank"` | [`browser-pane-url`](#browser-pane) | the address of the page |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 Default initargs: `:stretch t`
 
@@ -860,7 +861,7 @@ A pane that shows the image at URL.
 | url | `:url` | `nil` | [`image-pane-url`](#image-pane) | the address of the image |
 | description | `:description` | `""` | [`image-pane-description`](#image-pane) | what the image shows, for those who do not see it |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="color-pane"></a>
@@ -877,7 +878,7 @@ A colour that the user chooses.
 | color | `:color` | `"#000000"` | [`color-pane-color`](#color-pane) | like "#3366cc" |
 | callback | `:callback` | `nil` | [`color-pane-callback`](#color-pane) | called with the colour when the user changes it |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane); `:callback-type` from [`callbacks`](#callbacks)
 
 
 <a id="simple-layout"></a>
@@ -889,7 +890,7 @@ Superclasses: [`layout`](#layout)
 
 A layout of one pane (with `:title` and `:title-position` `:frame`, a box around it).
 
-Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="pinboard-layout"></a>
@@ -902,7 +903,7 @@ Superclasses: [`layout`](#layout)
 Its panes are where they say: an element of the description is
 (pane x y) or (pane x y width height), in pixels.
 
-Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 <a id="docking-layout"></a>
@@ -920,7 +921,7 @@ closing that window).
 |---|---|---|---|---|
 | orientation | `:orientation` | `:column` | [`docking-layout-orientation`](#docking-layout) | `:column` (the panes one below the other) or `:row` |
 
-Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:description`, `:ratios`, `:adjust`, `:gap` from [`layout`](#layout); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 
 ## Interfaces
@@ -948,7 +949,7 @@ A window: panes in a layout, with a title.  See `define-interface`.
 | system-window |  | `nil` | [`interface-system-window`](#interface) | the backend of its window of the system (`display` with `:window` `:system`), or `nil` |
 | pointer-documentation | `:pointer-documentation` | `nil` | [`interface-pointer-documentation`](#interface) | true to show, below the layout, what the pointer can do where it is |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](#pane)
 
 Default initargs: `:stretch t`
 

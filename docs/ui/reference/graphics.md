@@ -27,7 +27,7 @@ A pane for drawing.
 | motion-callback | `:motion-callback` | `nil` | [`output-pane-motion-callback`](#output-pane) | called with the pane and X, Y when the pointer moves on the drawing |
 | release-callback | `:release-callback` | `nil` | [`output-pane-release-callback`](#output-pane) | called with the pane and X, Y when the pointer is released |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](panes.md#pane); `:callback-type` from [`callbacks`](panes.md#callbacks)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](panes.md#pane); `:callback-type` from [`callbacks`](panes.md#callbacks)
 
 Default initargs: `:stretch t`
 
@@ -245,7 +245,7 @@ the pane has a `:presentation-type`.
 | children-function | `:children-function` | `(constantly nil)` | [`graph-pane-children-function`](#graph-pane) | a function of an item that returns the items its edges lead to |
 | direction | `:direction` | `:left-right` | [`graph-pane-direction`](#graph-pane) | `:left-right` or `:top-down` |
 
-Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](panes.md#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](panes.md#pane); `:callback-type` from [`callbacks`](panes.md#callbacks)
+Inherited initargs: `:items`, `:print-function`, `:test`, `:interaction`, `:selected-item`, `:selected-items`, `:selection-callback`, `:action-callback`, `:presentation-type` from [`choice`](panes.md#choice); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](panes.md#pane); `:callback-type` from [`callbacks`](panes.md#callbacks)
 
 Default initargs: `:stretch t`
 

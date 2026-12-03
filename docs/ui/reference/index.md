@@ -128,6 +128,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`docking-layout`](panes.md#docking-layout) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`docking-layout-orientation`](panes.md#docking-layout) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`dom-backend`](dom.md#dom-backend) | Class | [The DOM backend](dom.md) |
+| [`drag-files-p`](core.md#drag-files-p) | Generic function | [Markup, components and state](core.md) |
 | [`draw-arc`](graphics.md#draw-arc) | Function | [Drawing and graphs](graphics.md) |
 | [`draw-circle`](graphics.md#draw-circle) | Function | [Drawing and graphs](graphics.md) |
 | [`draw-ellipse`](graphics.md#draw-ellipse) | Function | [Drawing and graphs](graphics.md) |
@@ -140,6 +141,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`draw-string`](graphics.md#draw-string) | Function | [Drawing and graphs](graphics.md) |
 | [`editor-pane`](panes.md#editor-pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`end-application`](core.md#end-application) | Generic function | [Markup, components and state](core.md) |
+| [`event-files`](core.md#event-files) | Generic function | [Markup, components and state](core.md) |
 | [`event-get`](core.md#event-get) | Generic function | [Markup, components and state](core.md) |
 | [`event-position`](core.md#event-position) | Generic function | [Markup, components and state](core.md) |
 | [`event-target-get`](core.md#event-target-get) | Generic function | [Markup, components and state](core.md) |
@@ -255,6 +257,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`pane`](panes.md#pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`pane-callback-type`](panes.md#callbacks) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`pane-class`](panes.md#pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`pane-drop-callback`](panes.md#pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`pane-enabled`](panes.md#pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`pane-height`](panes.md#pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`pane-help`](panes.md#pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |

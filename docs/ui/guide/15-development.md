@@ -87,7 +87,7 @@ S 式バックエンドでは、ユーザーが答える部分を関数で代わ
 - 画面: `make-element-node`、`make-text-node`、`set-node-text`、`set-property`、`remove-property`、`set-listener`、`insert-node`、`remove-node`、`replace-node`、`node-follows-p`、`request-flush`、`resolve-container`
 - エラー: `choose-restart`
 - ペインなど: `event-get`、`event-target-get`、`stop-event`、`node-call`、`overlay-container`、`set-global-listener`、`set-title`、`previous-sibling-size`、`event-position`、`viewport-size`
-- 任意（既定のメソッドあり）: `reveal-selection`、`native-menus-p`、`capture-pointer`、`begin-drag`、`can-wait-p`、`wait-for`、`backend-message-box`、`backend-user-data-file`、`backend-add-recent-document`
+- 任意（既定のメソッドあり）: `reveal-selection`、`native-menus-p`、`capture-pointer`、`begin-drag`、`drag-files-p`、`event-files`、`can-wait-p`、`wait-for`、`backend-message-box`、`backend-user-data-file`、`backend-add-recent-document`
 - そのほか: `install-commands`、`choose-file`、`write-clipboard`、`read-clipboard`
 
 `ui/sexp.lisp`（200 行ほど）が最小の実装の例です。
