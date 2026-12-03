@@ -107,7 +107,7 @@
    "COMMAND-PALETTE" "*COMMAND-PALETTE-PROMPT*"
    "PROMPT-FOR-VALUES" "PROMPT-FOR-COLOR" "PROMPT-FOR-FILE" "POPUP-CONFIRMER"
    "SET-CLIPBOARD" "CLIPBOARD" "CHOOSE-FILE" "WRITE-CLIPBOARD" "READ-CLIPBOARD"
-   "STORED-TEXT" "STORE-TEXT"
+   "STORED-TEXT" "STORE-TEXT" "MESSAGE-BOX" "USER-DATA-FILE" "ADD-RECENT-DOCUMENT"
    "*OK-LABEL*" "*YES-LABEL*" "*NO-LABEL*"
    ;; development
    "REFRESH"
@@ -120,6 +120,7 @@
    "CAPTURE-POINTER" "VIEWPORT-SIZE" "BEGIN-DRAG" "REVEAL-SELECTION" "EVENT-POSITION" "NATIVE-MENUS-P" "*ERROR-MESSAGE-FUNCTION*"
    "DISPLAY-SYSTEM-WINDOW" "CLOSE-SYSTEM-WINDOW" "RAISE-SYSTEM-WINDOW"
    "*PASTE-FUNCTION*" "*PASTE-PROMPT*" "CAN-WAIT-P" "WAIT-FOR" "WAIT-FOR-ANSWER" "*RESTART-CHOOSER*" "BACKEND-WAITER"
+   "BACKEND-MESSAGE-BOX" "BACKEND-USER-DATA-FILE" "BACKEND-ADD-RECENT-DOCUMENT"
    ;; the backends: dom.lisp, sexp.lisp
    "DOM-BACKEND" "INSTALL-COMMANDS"
    "SEXP-BACKEND" "MAKE-ROOT" "TO-SEXP" "FIRE" "FIND-NODE" "FIND-NODES" "BACKEND-LOG"
@@ -128,8 +129,7 @@
    "BACKEND-CHOOSER"
    ;; the desktop application (desktop.lisp)
    "DESKTOP-BACKEND" "DESKTOP-P" "READ-FILE" "WRITE-FILE" "DESKTOP-FILE-ERROR"
-   "CHOOSE-FILE-TO-OPEN" "CHOOSE-DIRECTORY" "CHOOSE-FILE-TO-SAVE" "MESSAGE-BOX" "USER-DATA-FILE"
-   "ADD-RECENT-DOCUMENT"))
+   "CHOOSE-FILE-TO-OPEN" "CHOOSE-DIRECTORY" "CHOOSE-FILE-TO-SAVE"))
 
 (in-package "UI")
 
@@ -272,6 +272,20 @@ the system.  It may return the answer too, where it waits for it."))
 says why it could not be written."))
 (defgeneric write-clipboard (backend text)
   (:documentation "Put TEXT on the clipboard."))
+(defgeneric backend-message-box (backend message &key detail buttons type cancel)
+  (:documentation "Show MESSAGE (and DETAIL, or NIL) with BUTTONS (strings) and
+return the index of the button chosen, CANCEL if the box was closed
+\(MESSAGE-BOX, which gives every argument).  TYPE is \"info\", \"warning\",
+\"error\" or \"question\".  A backend uses the message box of the system;
+the default (dialog.lisp) asks in a dialog of the page where it can wait for
+the answer (CAN-WAIT-P), else shows the message and returns CANCEL at once."))
+(defgeneric backend-user-data-file (backend name)
+  (:documentation "The path of the file NAME in the directory for the application's
+own data (USER-DATA-FILE).  The default is a name among the files kept in
+memory for this run (BACKEND-READ-FILE)."))
+(defgeneric backend-add-recent-document (backend path)
+  (:documentation "Add the file PATH to the documents the system lists as recently
+used (ADD-RECENT-DOCUMENT).  The default does nothing."))
 ;;; What an application keeps between its runs: texts by name.  In a
 ;;; browser they are in localStorage, natively in files (Clairn's backend);
 ;;; the default keeps them while the program runs.

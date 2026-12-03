@@ -192,3 +192,17 @@ Clairn で環境変数 `CLAIRN_FILE_DIALOG=builtin` を設定すると、常に�
 ```
 
 待てるのは、ブラウザのイベント（クリックなど）から直接呼ばれた処理の中で、JSPI があるときだけです。`(can-wait-p *backend*)` で確かめられます。待てない場所では、継続を使ってください。
+
+### メッセージボックス
+
+`(message-box message &key detail buttons type cancel)` は、メッセージ（と `detail`）とボタン（`buttons`、既定は `*ok-label*` の1つ）を示し、押されたボタンの番号を返します。閉じられたときや Escape では `cancel`（既定は最後のボタン）です。`type` は `"info"`、`"warning"`、`"error"`、`"question"` です。
+
+```lisp
+(case (message-box "変更を保存しますか？" :detail "保存しないと失われます。"
+                   :buttons '("保存" "保存しない" "キャンセル") :type "warning")
+  (0 (save))
+  (1 (discard))
+  (t nil))
+```
+
+デスクトップ版（[14章](14-desktop.md)）と Clairn（[18章](18-native.md)）では OS のメッセージボックスで、答えを待ちます。ブラウザでは、待てるところ（`can-wait-p`）ではページの中のダイアログで待ち、待てないところでは `alert`（ボタンが1つ）か `prompt`（ボタンの番号を入力）で尋ねます。ほかのバックエンドの既定は、待てるところではページの中のダイアログで待ち、待てないところではダイアログを出してすぐに `cancel` を返します。メソッドは `backend-message-box` です。

@@ -68,13 +68,15 @@ $ (cd build-desktop && npm start)
 
 ## 14.4 ファイルとダイアログ
 
-ファイルの関数（`read-file`、`write-file`、`choose-file-to-open`、`choose-file-to-save`、`choose-directory`）は、どのバックエンドでも使えます（[ダイアログ](09-dialogs.md)）。デスクトップ版では、ファイルを実際に読み書きし、ダイアログは Electron のネイティブのものです。ほかにデスクトップ版だけの関数があります。
+ファイルの関数（`read-file`、`write-file`、`choose-file-to-open`、`choose-file-to-save`、`choose-directory`）は、どのバックエンドでも使えます（[ダイアログ](09-dialogs.md)）。デスクトップ版では、ファイルを実際に読み書きし、ダイアログは Electron のネイティブのものです。次の関数もどのバックエンドでも呼べ、デスクトップ版では Electron のものを使います。
 
-| 関数 | 意味 |
-|---|---|
-| `(user-data-file name)` | アプリケーション用のデータのディレクトリにあるファイル `name` のパス |
-| `(message-box message &key detail buttons type cancel)` | メッセージボックス。押されたボタンの番号を返す |
-| `(add-recent-document path)` | 最近使ったファイルに加える |
+| 関数 | 意味 | デスクトップ版 | ほかのバックエンドの既定 |
+|---|---|---|---|
+| `(user-data-file name)` | アプリケーション用のデータのディレクトリにあるファイル `name` のパス | Electron の `userData` | この実行の間だけメモリに保たれるファイルの名前（`"user-data/NAME"`） |
+| `(message-box message &key detail buttons type cancel)` | メッセージボックス。押されたボタンの番号を返す | Electron のメッセージボックス | ページの中のダイアログ（[9.7](09-dialogs.md)） |
+| `(add-recent-document path)` | 最近使ったファイルに加える | OS の一覧 | 何もしない |
+
+Clairn のネイティブのアプリケーションでの動きは [18.10](18-native.md) にあります。バックエンドを作るときのメソッドは `backend-user-data-file`、`backend-message-box`、`backend-add-recent-document` です。
 
 デスクトップ版のダイアログは、ブラウザのダイアログと違って答えを返すまで待ちます（Electron の同期呼び出しです）。選ばれたパスを継続に渡し、返り値としても返します（ほかのバックエンドでは `nil` を返すので、両方で動かすプログラムは `:continuation` を使ってください）。`quit-application` は Electron のアプリケーションを終えます（[ウィンドウ](12-windows.md)）。
 

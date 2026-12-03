@@ -4,7 +4,7 @@
 
 **Contents**
 
-- [`*ok-label*`](#xok-labelx), [`*yes-label*`](#xyes-labelx), [`*no-label*`](#xno-labelx), [`display-dialog`](#display-dialog), [`exit-dialog`](#exit-dialog), [`abort-dialog`](#abort-dialog), [`display-message`](#display-message), [`prompt-for-confirmation`](#prompt-for-confirmation), [`prompt-for-string`](#prompt-for-string), [`prompt-for-number`](#prompt-for-number), [`prompt-with-list`](#prompt-with-list), [`prompt-for-values`](#prompt-for-values), [`prompt-for-color`](#prompt-for-color), [`popup-confirmer`](#popup-confirmer), [`prompt-for-file`](#prompt-for-file), [`choose-file-to-open`](#choose-file-to-open), [`choose-file-to-save`](#choose-file-to-save), [`choose-directory`](#choose-directory), [`prompt-for-file-name`](#prompt-for-file-name), [`desktop-file-error`](#desktop-file-error), [`read-file`](#read-file), [`write-file`](#write-file), [`set-clipboard`](#set-clipboard), [`clipboard`](#clipboard), [`*paste-prompt*`](#xpaste-promptx)
+- [`*ok-label*`](#xok-labelx), [`*yes-label*`](#xyes-labelx), [`*no-label*`](#xno-labelx), [`display-dialog`](#display-dialog), [`exit-dialog`](#exit-dialog), [`abort-dialog`](#abort-dialog), [`display-message`](#display-message), [`prompt-for-confirmation`](#prompt-for-confirmation), [`prompt-for-string`](#prompt-for-string), [`prompt-for-number`](#prompt-for-number), [`prompt-with-list`](#prompt-with-list), [`prompt-for-values`](#prompt-for-values), [`prompt-for-color`](#prompt-for-color), [`popup-confirmer`](#popup-confirmer), [`prompt-for-file`](#prompt-for-file), [`choose-file-to-open`](#choose-file-to-open), [`choose-file-to-save`](#choose-file-to-save), [`choose-directory`](#choose-directory), [`prompt-for-file-name`](#prompt-for-file-name), [`desktop-file-error`](#desktop-file-error), [`read-file`](#read-file), [`write-file`](#write-file), [`user-data-file`](#user-data-file), [`add-recent-document`](#add-recent-document), [`message-box`](#message-box), [`set-clipboard`](#set-clipboard), [`clipboard`](#clipboard), [`*paste-prompt*`](#xpaste-promptx)
 - The command palette: every command by its name (as in the interactor: [`*command-palette-prompt*`](#xcommand-palette-promptx), [`command-palette`](#command-palette)
 
 <a id="xok-labelx"></a>
@@ -290,6 +290,53 @@ The contents of the text file `path`, or `nil` if it cannot be read.
 
 Write `text` to the file `path`; signal `desktop-file-error` if that fails.
 Return `path`.
+
+
+<a id="user-data-file"></a>
+### user-data-file
+
+*Function*
+
+```lisp
+(user-data-file name)
+```
+
+The path of the file `name` in the directory for the application's own data
+(for `read-file` and `write-file`): in the desktop application Electron's
+directory (CLYSM_USER_DATA in its place), natively (Clairn) the data
+directory of the application; elsewhere a name among the files kept for
+this run.
+
+
+<a id="add-recent-document"></a>
+### add-recent-document
+
+*Function*
+
+```lisp
+(add-recent-document path)
+```
+
+Add the file `path` to the recent documents of the system (the menu of the
+application in the dock or the task bar, the recent files of the file
+dialogs).  Where there is no such list it does nothing.
+
+
+<a id="message-box"></a>
+### message-box
+
+*Function*
+
+```lisp
+(message-box message &key detail (buttons (list *ok-label*)) (type "info") (cancel (1- (length buttons))))
+```
+
+Show `message` (and `detail`) with `buttons`; return the index of the chosen
+button (`cancel`, by default the last, if the box is closed).  `type` is
+"info", "warning", "error" or "question".  The message box is the
+system's where the backend has one (`backend-message-box`), else a dialog of
+the page, waited for where the program can wait (`can-wait-p`); elsewhere the
+dialog is shown and `message-box` returns `cancel` at once.
 
 
 <a id="set-clipboard"></a>
