@@ -92,6 +92,8 @@ overlay: ログインユーザー名パスワードキャンセルログイン
 overlay: メモ□×もう1つのメモ□×
 == 12-windows/docking
 #app: ファイル⇱main.lisputil.lispエディタ⇱出力⇱出力
+== 12-windows/system-windows
+#app: こんにちは、world設定…
 == 13-components/markup
 #app: 買い物牛乳パン2 件
 == 13-components/defcomponent

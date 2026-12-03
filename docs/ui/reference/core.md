@@ -4,7 +4,7 @@
 
 **Contents**
 
-- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`end-application`](#end-application), [`interface-displayed`](#interface-displayed), [`choose-file-name`](#choose-file-name), [`backend-read-file`](#backend-read-file), [`backend-write-file`](#backend-write-file), [`write-clipboard`](#write-clipboard), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
+- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`end-application`](#end-application), [`interface-displayed`](#interface-displayed), [`display-system-window`](#display-system-window), [`close-system-window`](#close-system-window), [`raise-system-window`](#raise-system-window), [`choose-file-name`](#choose-file-name), [`backend-read-file`](#backend-read-file), [`backend-write-file`](#backend-write-file), [`write-clipboard`](#write-clipboard), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
 - Errors: the user chooses a restart: [`choose-restart`](#choose-restart), [`*error-message-function*`](#xerror-message-functionx), [`*paste-function*`](#xpaste-functionx), [`*restart-chooser*`](#xrestart-chooserx), [`*abort-label*`](#xabort-labelx), [`call-with-error-dialog`](#call-with-error-dialog), [`with-error-dialog`](#with-error-dialog)
 - Observers: what runs again when the state it read changes: [`mounted`](#mounted), [`unmounted`](#unmounted), [`flush`](#flush), [`autorun`](#autorun), [`stop`](#stop)
 - Models: classes whose slots are observed: [`model-class`](#model-class), [`model`](#model), [`computed`](#computed), [`computed`](#computed), [`binding`](#binding), [`defmodel`](#defmodel), [`defstate`](#defstate)
@@ -425,6 +425,54 @@ above the application).  True if it is the main window of the application:
 the backend gives its window of the system the interface's size
 (`interface-best-width`...), minimum size (`pane-min-width`...) and icon, and
 closing that window quits the application (`quit-application` with `:confirm` T).
+
+
+<a id="display-system-window"></a>
+### display-system-window
+
+*Generic function*
+
+```lisp
+(display-system-window backend interface &key x y width height)
+```
+
+Show `interface` in a new window of the system (`display` with `:window`
+`:system`): return the backend whose display is that window — `display` mounts the
+interface into its container `nil`, and what is opened from there (dialogs,
+menus, windows above the application) is shown there —, or `nil` if `backend`
+has no windows of the system: then the interface is shown in a window above
+the application, as with `:window` T.  X and Y: where on the screen (`nil`: where
+the system puts it); `width` and `height`: its size, unless the interface has
+`interface-best-width` and `interface-best-height`.  The window has the title of
+the interface (`set-title` of the new backend), its minimum size and icon; its
+close button calls `quit-interface`, which asks its
+`interface-confirm-destroy-function`.
+
+
+<a id="close-system-window"></a>
+### close-system-window
+
+*Generic function*
+
+```lisp
+(close-system-window backend)
+```
+
+Close the window of the system whose backend is `backend` (what
+`display-system-window` returned): its interface has been taken off it.
+
+
+<a id="raise-system-window"></a>
+### raise-system-window
+
+*Generic function*
+
+```lisp
+(raise-system-window backend)
+```
+
+Put the window of the system whose backend is `backend` in front of
+the others, with the keyboard (`raise-interface`).
 
 
 <a id="choose-file-name"></a>

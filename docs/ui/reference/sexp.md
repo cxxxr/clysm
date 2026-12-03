@@ -17,6 +17,9 @@ answers are functions (`backend-chooser`, `backend-waiter`, `backend-file`).
 | waiter | `:waiter` | `nil` | [`backend-waiter`](#sexp-backend) | `nil`, or a function called by `wait-for` in place of the user: it does what gives the answer (`fire` of a button of the dialog) |
 | file | `:file` | `nil` | [`backend-file`](#sexp-backend) | (name text) of the file the "user" chooses, and the clipboard |
 | clipboard |  | `nil` | [`backend-clipboard`](#sexp-backend) | the text on its clipboard |
+| opens-windows | `:system-windows` | `nil` |  | true: `display` with `:window` `:system` opens a window of the system |
+| system-windows |  | `nil` | [`backend-system-windows`](#sexp-backend) | the backends of the windows of the system it opened that are open, oldest first |
+| root |  | `nil` | [`system-window-root`](#sexp-backend) | in the backend of a window of the system: the node of its display, and the backend that opened it |
 
 
 <a id="backend-log"></a>

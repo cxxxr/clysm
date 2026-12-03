@@ -890,6 +890,26 @@ on the screen: ("Second" "Note")
 closed Second
 windows left: 0, on the screen: NIL
 
+== windows of the system
+opened: ((:OPEN-WINDOW "Second" 40 50 300 200)), in a window above: NIL
+
+== the window
+(:WINDOW NIL
+ (:DIV (:CLASS "ui-pane ui-interface" :STYLE "flex:1 1 0;")
+  (:DIV (:STYLE "flex:1 1 0;" :CLASS "ui-pane ui-column-layout")
+   (:SPAN (:CLASS "ui-pane ui-title-pane") "one")
+   (:BUTTON (:CLASS "ui-pane ui-push-button" :TYPE "button") "Change"))))
+its title: ((:TITLE "Second"))
+both follow: "twoChange" "twoChange"
+changed in the window: "threeChange" "threeChange"
+dialogs: 1 in the window, 0 in the main one; windows above: 1, 0
+raised: ((:TEXT "one" "two") (:TEXT "two" "three") (:CALL :DIALOG "showModal")
+         (:RAISE-WINDOW))
+quit: T, (:ASKED :DESTROYED)
+closed: ((:CLOSE-WINDOW)), windows NIL, system window NIL, dialogs 0, on the screen NIL
+the main one follows still: "fourChange"
+fallback: T NIL
+
 == docking
 (:ROOT NIL
  (:DIV (:CLASS "ui-pane ui-interface" :STYLE "flex:1 1 0;")

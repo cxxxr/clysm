@@ -9,6 +9,9 @@
 ;;;;     (print (ui:backend-log ui:*backend*)))            ; what was changed
 ;;;; An error in a listener is noted in the log, and the restart that the
 ;;;; function (ui:backend-chooser backend) returns is invoked.
+;;;; Made with :SYSTEM-WINDOWS T, it opens windows of the system (DISPLAY
+;;;; with :WINDOW :SYSTEM): each is a backend of its own, with its root
+;;;; (SYSTEM-WINDOW-ROOT) and its log; BACKEND-SYSTEM-WINDOWS lists those open.
 
 (in-package "UI")
 
@@ -26,7 +29,15 @@
    ;; the text on its clipboard
    (clipboard :initform nil :accessor backend-clipboard)
    (overlay :initform nil)
-   (global-listeners :initform nil :accessor backend-global-listeners))
+   (global-listeners :initform nil :accessor backend-global-listeners)
+   ;; true: DISPLAY with :WINDOW :SYSTEM opens a window of the system
+   (opens-windows :initform nil :initarg :system-windows)
+   ;; the backends of the windows of the system it opened that are open, oldest first
+   (system-windows :initform nil :accessor backend-system-windows)
+   ;; in the backend of a window of the system: the node of its display, and
+   ;; the backend that opened it
+   (root :initform nil :accessor system-window-root)
+   (opener :initform nil))
   (:documentation "A backend whose display is a tree of S-expressions, for tests: it
 records every change (BACKEND-LOG), FIRE calls listeners, and the user's
 answers are functions (BACKEND-CHOOSER, BACKEND-WAITER, BACKEND-FILE)."))
@@ -59,7 +70,36 @@ program that displays into \"#app\" uses on this backend."
   (reverse *named-roots*))
 
 (defmethod resolve-container ((backend sexp-backend) container)
-  (if (stringp container) (named-root container) container))
+  (cond ((stringp container) (named-root container))
+        ;; (the whole of a window of the system)
+        ((null container) (system-window-root backend))
+        (t container)))
+
+(defmethod display-system-window ((backend sexp-backend) interface &key x y width height)
+  (when (slot-value backend 'opens-windows)
+    (let ((window (make-instance 'sexp-backend :system-windows t
+                                               :chooser (backend-chooser backend)
+                                               :waiter (backend-waiter backend)
+                                               :file (backend-file backend))))
+      (setf (system-window-root window) (make-snode :tag "window")
+            (slot-value window 'opener) backend
+            (backend-system-windows backend) (append (backend-system-windows backend)
+                                                     (list window)))
+      ;; (pane.lisp may not be there)
+      (note backend :open-window (funcall 'pane-title interface) x y
+            (or (funcall 'interface-best-width interface) width)
+            (or (funcall 'interface-best-height interface) height))
+      window)))
+
+(defmethod close-system-window ((backend sexp-backend))
+  (let ((opener (slot-value backend 'opener)))
+    (when opener
+      (note opener :close-window)
+      (setf (backend-system-windows opener) (remove backend (backend-system-windows opener))))))
+
+(defmethod raise-system-window ((backend sexp-backend))
+  (let ((opener (slot-value backend 'opener)))
+    (when opener (note opener :raise-window))))
 
 (defmethod install-commands ((backend sexp-backend) &key &allow-other-keys)
   (note backend :install-commands))

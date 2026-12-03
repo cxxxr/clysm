@@ -80,7 +80,7 @@
 | ほかの操作 | できる | できる | できない |
 | 答え（継続） | なし | あり | あり |
 
-デスクトップ版でも、ウィンドウはアプリケーションのウィンドウの中に開きます（OS の別ウィンドウにはなりません）。
+`:window t` のウィンドウは、デスクトップ版でもアプリケーションのウィンドウの中に開きます。OS の別のウィンドウにするには `:window :system` を使います（[12.6](#126-os-の別のウィンドウ)）。
 
 ## 12.5 アプリケーションのウィンドウ
 
@@ -126,3 +126,51 @@
 ```
 
 メニューの「終了」も `(quit-application :confirm t)` を呼ぶと、閉じるボタンと同じに確かめられます。Clairn のネイティブ描画では、アプリケーションが終わるとウィンドウが閉じ、`run-application` が戻ります。デスクトップ版（Electron）では Electron のアプリケーションが終わります。
+
+## 12.6 OS の別のウィンドウ
+
+`display` に `:window :system` を渡すと、インターフェースを OS の別のウィンドウに表示します。設定や詳細のウィンドウ、2 つ目の作業のウィンドウに使います。
+
+```lisp
+;;; example: system-windows
+(defstate *name* "world")
+
+(define-interface settings-window ()
+  ()
+  (:panes
+   (name text-input-pane :text (binding *name*))
+   (done push-button :text "閉じる"
+         :callback (lambda (data interface)
+                     (declare (ignore data))
+                     (quit-interface interface))))
+  (:default-initargs :title (computed (format nil "設定 — ~A" *name*))
+                     :best-width 360 :best-height 160))
+
+(define-interface greeting-window ()
+  ()
+  (:panes
+   (greeting title-pane :text (computed (format nil "こんにちは、~A" *name*)))
+   (open push-button :text "設定…"
+         :callback (lambda (data interface)
+                     (declare (ignore data interface))
+                     (display (make-instance 'settings-window) :window :system))))
+  (:default-initargs :title "あいさつ"))
+
+(display (make-instance 'greeting-window))
+```
+
+| 引数 | 意味 |
+|---|---|
+| `:x`、`:y` | 画面の上の位置（ピクセル）。省くと、システムが決める位置 |
+| `:width`、`:height` | 大きさ。インターフェースに `:best-width`、`:best-height` があればそちら |
+
+- 題はインターフェースの題（`computed` なら変わるたびに）、最小の大きさとアイコンもインターフェースのものです（[12.5](#125-アプリケーションのウィンドウ)）。
+- **状態は共有されます。** `defstate` やモデルを、どのウィンドウのコンポーネントも読み書きします。片方で変えると、もう片方にもすぐ出ます（上の例では、設定のウィンドウで名前を打つと、あいさつのウィンドウの文字と設定のウィンドウの題が変わります）。
+- そのウィンドウで開いたダイアログ、ポップアップメニュー、`:window t` のウィンドウは、そのウィンドウの中に出ます。
+- 閉じるボタンは `(quit-interface interface)` を呼びます。`:confirm-destroy-function` が偽を返せば閉じません。`quit-interface` でプログラムから閉じることもでき、`:destroy-callback` が呼ばれます。
+- `(raise-interface interface)` はウィンドウを前に出し、キーボードを渡します。`(interface-system-window interface)` は、OS のウィンドウに出ている間は真（そのウィンドウのバックエンド）です。
+- メインのウィンドウを閉じる（`quit-application`）と、ほかのウィンドウも閉じてアプリケーションが終わります。
+
+OS のウィンドウを開けるのは Clairn のネイティブ描画だけです。ブラウザとデスクトップ版（Electron）では、`:window :system` は `:window t`（ページの中のウィンドウ）と同じになります。
+
+バックエンドを書くときは、総称関数 `display-system-window` が新しいウィンドウのバックエンドを返します（`nil` を返すとページの中のウィンドウになります）。インターフェースはそのバックエンドの `container` `nil` に入り、`close-system-window` で閉じ、`raise-system-window` で前に出します。`ui` はコンポーネントとリスナーごとに作ったときのバックエンドを覚えているので、描き直しやリスナーはそのウィンドウのバックエンドで動きます。

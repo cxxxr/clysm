@@ -1580,6 +1580,8 @@ closing that window)."))
    (icon :initarg :icon :initform nil :accessor interface-icon)
    ;; true while it is the main window of the application (INTERFACE-DISPLAYED)
    (main :initform nil :accessor interface-main)
+   ;; the backend of its window of the system (DISPLAY with :WINDOW :SYSTEM), or NIL
+   (system-window :initform nil :accessor interface-system-window)
    ;; true to show, below the layout, what the pointer can do where it is
    (pointer-documentation :initarg :pointer-documentation :initform nil
                           :accessor interface-pointer-documentation))
@@ -1649,7 +1651,8 @@ by the initarg :LAYOUT); without layouts, its panes in a column."
                                  width height min-width min-height max-width max-height stretch
                                  layout menu-bar command-table root title-reaction
                                  pointer-documentation destroy-callback
-                                 confirm-destroy-function best-width best-height icon main))
+                                 confirm-destroy-function best-width best-height icon main
+                                 system-window))
         (error "DEFINE-INTERFACE ~S: a pane cannot be named ~S, which is a slot of every interface"
                name (car pane))))
     (flet ((slot-options (initargs)
@@ -1728,7 +1731,9 @@ by the initarg :LAYOUT); without layouts, its panes in a column."
    ;; the window with the largest number is on top
    (z :initarg :z :accessor window-z)
    ;; (kind pointer-x pointer-y x y width height) while it is moved or resized
-   (drag :initform nil :accessor window-drag))
+   (drag :initform nil :accessor window-drag)
+   ;; the backend it was opened with: shown in its overlay (SHOWN-HERE-P)
+   (backend :initform *backend* :reader window-backend))
   (:documentation "A window of an interface above the application (DISPLAY with :WINDOW T);
 see INTERFACE-WINDOW."))
 
@@ -1739,10 +1744,14 @@ see INTERFACE-WINDOW."))
   (find (pane-interface interface) *windows* :key #'window-interface))
 
 (defun raise-interface (interface)
-  "Put the window of INTERFACE on top of the others."
-  (let ((window (interface-window interface)))
+  "Put the window of INTERFACE on top of the others (a window of the system:
+in front of the other windows of the screen, with the keyboard)."
+  (let ((window (interface-window interface))
+        (system (interface-system-window (pane-interface interface))))
     (when (and window (< (window-z window) *top-z*))
       (setf (window-z window) (incf *top-z*)))
+    (when system
+      (raise-system-window system))
     interface))
 
 (defun window-pointer (window kind event)
@@ -1863,11 +1872,29 @@ title of the window is its title.  With WINDOW true, show it instead in a
 window of its own above the application, at X, Y with the size WIDTH,
 HEIGHT: the user moves it by its title, resizes it at its corner, maximizes
 and closes it (see also RAISE-INTERFACE, TILE-WINDOWS, CASCADE-WINDOWS).
-Return the interface."
-  (let ((backend *backend*))
+With WINDOW :SYSTEM, show it in a new window of the system where the
+backend has them (DISPLAY-SYSTEM-WINDOW: Clairn's), at X, Y on the screen
+with the size WIDTH, HEIGHT (or the interface's INTERFACE-BEST-WIDTH...);
+its close button calls QUIT-INTERFACE, and QUIT-INTERFACE closes it.  The
+state is shared: what the interface shows follows it as in the main
+window.  Elsewhere (a browser) :SYSTEM is the same as T.  Return the
+interface."
+  (let* ((backend *backend*)
+         (system (and (eq window :system)
+                      (display-system-window backend interface :x x :y y
+                                                               :width width :height height))))
     (use-command-table interface t)
     (setf *interfaces* (cons interface (remove interface *interfaces*)))
-    (cond (window
+    (cond (system
+           (push system *system-windows*)
+           (setf (interface-system-window interface) system)
+           (let ((*backend* system))
+             (setf (interface-root interface) (mount (pane-node interface) nil :backend system)
+                   (interface-title-reaction interface)
+                   (autorun (lambda ()
+                              (let ((title (pane-title interface)))
+                                (when title (set-title system title))))))))
+          (window
            (ensure-overlay)
            (let ((offset (* 28 (mod (length *windows*) 8))))
              (setf *windows*
@@ -1913,7 +1940,15 @@ application (see INTERFACE-DISPLAYED), the application ends (END-APPLICATION)."
              (setf *interfaces* (remove interface *interfaces*))
              (when (interface-destroy-callback interface)
                (funcall (interface-destroy-callback interface) interface))))
-      (cond ((interface-root interface)
+      (cond ((interface-system-window interface)
+             (let ((system (shiftf (interface-system-window interface) nil)))
+               (unmount (interface-root interface) :backend system)
+               (stop (interface-title-reaction interface))
+               (setf (interface-root interface) nil)
+               (forget-system-window system)
+               (gone)
+               (close-system-window system)))
+            ((interface-root interface)
              (unmount (interface-root interface))
              (stop (interface-title-reaction interface))
              (setf (interface-root interface) nil)
@@ -1928,6 +1963,24 @@ application (see INTERFACE-DISPLAYED), the application ends (END-APPLICATION)."
             (t (let ((dialog (find interface *dialogs* :key #'dialog-interface)))
                  (when dialog (abort-dialog dialog))))))
     t))
+
+(defun forget-system-window (backend)
+  "The window of the system of BACKEND closes: what was opened in it goes."
+  (setf *system-windows* (remove backend *system-windows*))
+  (dolist (window (copy-list *windows*))
+    (when (eq (window-backend window) backend)
+      (quit-interface (window-interface window) :force t)))
+  (dolist (dialog (copy-list *dialogs*))
+    (when (eq (dialog-backend dialog) backend)
+      (abort-dialog dialog)))
+  (when (and *input-context* (eq (input-context-backend *input-context*) backend))
+    (setf *input-context* nil))
+  (when (eq *popup-backend* backend)
+    (setf *popup* nil *popup-backend* nil))
+  (let ((overlay (assoc backend *overlays*)))
+    (when overlay
+      (setf *overlays* (remove overlay *overlays*))
+      (unmount (cdr overlay) :backend backend))))
 
 (defvar *confirm-quit-function* nil
   "NIL, or a function of no arguments that QUIT-APPLICATION with :CONFIRM

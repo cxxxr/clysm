@@ -945,6 +945,7 @@ A window: panes in a layout, with a title.  See `define-interface`.
 | best-height | `:best-height` | `nil` | [`interface-best-height`](#interface) | (as `best-width`, its height) |
 | icon | `:icon` | `nil` | [`interface-icon`](#interface) | `nil`, or the path of an image file (`png`) that is the icon of its window of the system |
 | main |  | `nil` | [`interface-main`](#interface) | true while it is the main window of the application (`interface-displayed`) |
+| system-window |  | `nil` | [`interface-system-window`](#interface) | the backend of its window of the system (`display` with `:window` `:system`), or `nil` |
 | pointer-documentation | `:pointer-documentation` | `nil` | [`interface-pointer-documentation`](#interface) | true to show, below the layout, what the pointer can do where it is |
 
 Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](#pane)
@@ -1056,7 +1057,8 @@ The window of `interface` (see the argument `:window` of `display`), or `nil`.
 (raise-interface interface)
 ```
 
-Put the window of `interface` on top of the others.
+Put the window of `interface` on top of the others (a window of the system:
+in front of the other windows of the screen, with the keyboard).
 
 
 <a id="cascade-windows"></a>
@@ -1097,7 +1099,13 @@ title of the window is its title.  With `window` true, show it instead in a
 window of its own above the application, at X, Y with the size `width`,
 `height`: the user moves it by its title, resizes it at its corner, maximizes
 and closes it (see also `raise-interface`, `tile-windows`, `cascade-windows`).
-Return the interface.
+With `window` `:system`, show it in a new window of the system where the
+backend has them (`display-system-window`: Clairn's), at X, Y on the screen
+with the size `width`, `height` (or the interface's `interface-best-width`...);
+its close button calls `quit-interface`, and `quit-interface` closes it.  The
+state is shared: what the interface shows follows it as in the main
+window.  Elsewhere (a browser) `:system` is the same as T.  Return the
+interface.
 
 
 <a id="contain"></a>
