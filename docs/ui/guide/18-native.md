@@ -99,7 +99,7 @@ stele build -O 1          # C のコンパイルを軽くする（開発中の�
 | 測ったもの | 時間 | メモリ |
 |---|---|---|
 | `stele new` のノートのアプリケーション（`-O 2`） | 6分40秒ほど（CPU 時間は34分） | 最大 3.2 GB |
-| Clairn の例のエディタ（`ui-backend/examples/editor.lisp`） | 9分ほど | |
+| Clairn の例のエディタ（`stele/examples/editor.lisp`） | 9分ほど | |
 
 `-O 1` は C のコンパイルを半分ほどの時間にします。出力の名前は `-o OUT`、ログは `OUT.log` に残ります。失敗したときは、ログのうちプロジェクトのファイルにかかわる行とエラーが表示されます。同時に動く作成は1つだけです（ほかの作成が終わるのを待ちます）。並列に動かす C のコンパイルの数は `CLYSM_NATIVE_JOBS`（既定は 8）で変えられます。
 
@@ -210,7 +210,7 @@ Clairn は Chrome と同じ結果になるように作られていますが、CS
 
 `install-commands` は、ウィンドウの上端にメニューバーを作り、コマンドのキー（`CmdOrCtrl+N` など）をウィンドウに結び付けます。GTK のアプリと同じく、メニューバーはウィンドウの中に描かれ、開いたメニューは OS のポップアップのウィンドウ（Wayland の xdg_popup、X11 のオーバーライドリダイレクトのウィンドウ）に出ます。インターフェースのメニューバー（`:menu-bar`）の中身がそこに並び、最初のメニューの最後に「Quit」、続いて標準の「Edit」と「View」が付きます（名前は `install-commands` の `:edit-label`、`:view-label`、`:quit-label`）。開き方はマウス（押して開く、開いている間は横に動かすと切り替わる、外を押すと閉じる）、F10、Alt（Alt だけを押して離すとメニューバー、Alt と下線の文字でそのメニュー）、矢印、Enter、Escape です。項目の有効・無効やチェックマークは、開いている間も状態に追従します。右クリックのメニュー（`popup-menu`、`:pane-menu`、プレゼンテーションのメニュー）も同じポップアップに出ます。ウィンドウの端では、メニューは向きを変えて開きます（右に入らなければ左、下に入らなければ上）。ポップアップを作れないとき（ウィンドウのないテストなど、Clairn の `STELE_MENUS=page`）は、同じメニューをウィンドウの中に重ねて描きます。
 
-設定や詳細を OS の別のウィンドウに出すには `(display interface :window :system)` です（[12.6](12-windows.md#126-os-の別のウィンドウ)）。ウィンドウごとに Clairn のページが 1 つでき、状態はプログラムに 1 つなので、片方で変えたものはもう片方にもすぐ描かれます。そのウィンドウの閉じるボタンは `quit-interface`（`:confirm-destroy-function` を通ります）、コマンドのキーはどのウィンドウでも効き、ファイルのダイアログはそれを開いたウィンドウに付きます。Clairn の `ui-backend/examples/windows.lisp` が例です。
+設定や詳細を OS の別のウィンドウに出すには `(display interface :window :system)` です（[12.6](12-windows.md#126-os-の別のウィンドウ)）。ウィンドウごとに Clairn のページが 1 つでき、状態はプログラムに 1 つなので、片方で変えたものはもう片方にもすぐ描かれます。そのウィンドウの閉じるボタンは `quit-interface`（`:confirm-destroy-function` を通ります）、コマンドのキーはどのウィンドウでも効き、ファイルのダイアログはそれを開いたウィンドウに付きます。Clairn の `stele/examples/windows.lisp` が例です。
 
 ## 18.7 多くの行と重い処理
 
@@ -283,7 +283,7 @@ ui のプログラムは1つのスレッドで動き、コールバックが戻�
 | `native-size-changed (element)` | 中身の大きさが変わったことを知らせる |
 | `native-font (families size &key weight italic)` | フォント。幅は `clairn.platform:text-width`、`font-ascent`、`font-descent` |
 
-使った例は Clairn の `ui-backend/examples/editor.lisp`（`CLAIRN_NATIVE_BODY=1` のとき本文をこの方法で描きます）です。同じエディタで、要素で描く本文とネイティブ要素の本文を比べると、最初のフレームが 595 ms から 14 ms に、1文字の入力が 4 ms から 1 ms になりました。
+使った例は Clairn の `stele/examples/editor.lisp`（`CLAIRN_NATIVE_BODY=1` のとき本文をこの方法で描きます）です。同じエディタで、要素で描く本文とネイティブ要素の本文を比べると、最初のフレームが 595 ms から 14 ms に、1文字の入力が 4 ms から 1 ms になりました。
 
 ネイティブ要素や `run-in-background` を使うと、そのプログラムは Clairn でしか動きません（ブラウザや Electron では、これらのパッケージがありません）。
 
@@ -299,7 +299,7 @@ ui のプログラムは1つのスレッドで動き、コールバックが戻�
 
   ```sh
   SDL_VIDEO_DRIVER=offscreen scripts/ui-sbcl --main '(stele/bench:run)' '' \
-    ui-backend/examples/editor.css ui-backend/examples/editor.lisp ui-backend/examples/bench.lisp
+    stele/examples/editor.css stele/examples/editor.lisp stele/examples/bench.lisp
   ```
 
 目安として、例のエディタ（ネイティブ版、GPU で描画）のフレームの時間は、本文の入力 1 ms 以下、コマンドパレットを開く 2〜4 ms、スクロール 1〜6 ms、フォルダの開閉 3〜7 ms です。遅いときは、次を確かめてください。
