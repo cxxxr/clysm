@@ -1,6 +1,6 @@
 # 17. 付録: CAPI・CLIM との対応
 
-[目次](../README.md) | 前: [見た目](16-styling.md) | 次: [ネイティブのデスクトップアプリケーション（Clairn）](18-native.md)
+[目次](../README.md) | 前: [見た目](16-styling.md) | 次: [ネイティブのデスクトップアプリケーション（Stele）](18-native.md)
 
 ## 17.1 CAPI
 
