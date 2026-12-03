@@ -180,6 +180,13 @@ program that displays into \"#app\" uses on this backend."
 (defmethod stop-event ((backend sexp-backend) event)
   nil)
 
+;;; (a drag of files from another application: an event with :files, the paths)
+(defmethod drag-files-p ((backend sexp-backend) event)
+  (and (listp event) (getf event :files) t))
+
+(defmethod event-files ((backend sexp-backend) event)
+  (and (listp event) (getf event :files)))
+
 (defmethod node-call ((backend sexp-backend) node method &rest arguments)
   (apply #'note backend :call (label node) method arguments))
 

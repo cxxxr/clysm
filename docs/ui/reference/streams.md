@@ -25,7 +25,7 @@ A pane that is a character output stream.
 |---|---|---|---|---|
 | display-function | `:display-function` | `nil` | [`stream-pane-display-function`](#stream-pane) | a function of the pane that writes what it shows; it is called again when state it read has changed.  Without it, the pane shows what was written to it since `window-clear`. |
 
-Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](panes.md#pane)
+Inherited initargs: `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](panes.md#pane)
 
 Default initargs: `:stretch t`
 
@@ -200,4 +200,4 @@ asks for it: the user types it or clicks a presentation.
 | prompt | `:prompt` | `"Command:"` | [`interactor-prompt`](#interactor-pane) | what is shown in front of the line |
 | input |  | `""` | [`interactor-input`](#interactor-pane) | the text in the line |
 
-Inherited initargs: `:display-function` from [`stream-pane`](#stream-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu` from [`pane`](panes.md#pane)
+Inherited initargs: `:display-function` from [`stream-pane`](#stream-pane); `:name`, `:interface`, `:title`, `:title-position`, `:enabled`, `:visible`, `:help`, `:class`, `:width`, `:height`, `:min-width`, `:min-height`, `:max-width`, `:max-height`, `:stretch`, `:pane-menu`, `:drop-callback` from [`pane`](panes.md#pane)

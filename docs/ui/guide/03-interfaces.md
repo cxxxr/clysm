@@ -135,6 +135,7 @@
 | `:min-width`、`:min-height`、`:max-width`、`:max-height` | 大きさの範囲 |
 | `:stretch` | 行や列の空いた場所を使うか: `t` か重み（数） |
 | `:pane-menu` | 右クリックのメニュー（[コマンドとメニュー](07-commands-and-menus.md)） |
+| `:drop-callback` | ほかのアプリケーションからファイルをドロップされたときの関数（[プレゼンテーション](08-presentations.md#86-ドラッグドロップ)） |
 
 インターフェース独自の初期化引数は次のとおりです。
 

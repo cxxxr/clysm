@@ -1148,3 +1148,7 @@ dialogs: 1
 dialogs after a button: 0
 user data: "user-data/settings.json" "{}"
 recent: NIL
+
+== files dropped on a pane
+dropped: ("/tmp/a.txt" "/tmp/b.png")
+listener of the other: NIL, dropped: NIL

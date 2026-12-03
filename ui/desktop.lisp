@@ -33,6 +33,12 @@ desktop.lisp makes it *BACKEND* when the program runs there."))
 (defmethod end-application ((backend desktop-backend))
   (desktop-call "quit"))
 
+(defmethod event-files ((backend desktop-backend) event)
+  ;; (the shell tells where the dropped files are)
+  (let ((transfer (js:get event "dataTransfer")))
+    (and transfer
+         (js-strings (js:call (desktop-api backend) "pathsForFiles" (js:get transfer "files"))))))
+
 (defmethod backend-user-data-file ((backend desktop-backend) name)
   (desktop-call "userDataFile" name))
 

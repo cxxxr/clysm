@@ -71,7 +71,10 @@
    ;; the menu of the pane (right click): a menu, the name of one of the
    ;; interface, or a function of the pane that returns the items of a
    ;; popup menu (see POPUP-MENU)
-   (pane-menu :initarg :pane-menu :initform nil :accessor pane-menu))
+   (pane-menu :initarg :pane-menu :initform nil :accessor pane-menu)
+   ;; a function of the pane and a list of the paths of the files dropped
+   ;; on it (from the system's file manager, another application), or NIL
+   (drop-callback :initarg :drop-callback :initform nil :accessor pane-drop-callback))
   (:documentation "Something on the screen.  TITLE is a label shown with it, HELP a
 tooltip, CLASS additional CSS classes."))
 
@@ -117,6 +120,8 @@ tooltip, CLASS additional CSS classes."))
       (setf (getf (element-props node) :hidden) t))
     (when (pane-help pane)
       (setf (getf (element-props node) :title) (pane-help pane)))
+    (when (pane-drop-callback pane)
+      (accept-dropped-files pane node))
     (when (pane-menu pane)
       (setf (getf (element-props node) :on-contextmenu)
             (lambda (&optional event)
@@ -127,6 +132,26 @@ tooltip, CLASS additional CSS classes."))
                               (or (event-get *backend* event "clientX") 0)
                               (or (event-get *backend* event "clientY") 0)))))))
     node))
+
+(defun accept-dropped-files (pane node)
+  "The element NODE that shows PANE takes the files dropped on it: its
+drop callback gets their paths.  (What else is dropped there goes to the
+listeners NODE has.)"
+  (let ((dragover (getf (element-props node) :on-dragover))
+        (drop (getf (element-props node) :on-drop)))
+    (setf (getf (element-props node) :on-dragover)
+          (lambda (&optional event)
+            (if (and event (drag-files-p *backend* event))
+                ;; (canceled: a drop is possible here)
+                (stop-event *backend* event)
+                (when dragover (funcall dragover event))))
+          (getf (element-props node) :on-drop)
+          (lambda (&optional event)
+            (let ((files (and event (event-files *backend* event))))
+              (cond (files
+                     (stop-event *backend* event)
+                     (funcall (pane-drop-callback pane) pane files))
+                    (drop (funcall drop event))))))))
 
 (defcomponent pane-view (pane flex)
   (pane-element pane flex))
@@ -1649,6 +1674,7 @@ by the initarg :LAYOUT); without layouts, its panes in a column."
     (dolist (pane (append panes layouts menus))
       (when (member (car pane) '(name interface title title-position enabled visible help class
                                  width height min-width min-height max-width max-height stretch
+                                 drop-callback
                                  layout menu-bar command-table root title-reaction
                                  pointer-documentation destroy-callback
                                  confirm-destroy-function best-width best-height icon main

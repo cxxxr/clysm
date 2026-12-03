@@ -1245,3 +1245,27 @@ lines" :rows 3))
   (format t "user data: ~S ~S~%" (user-data-file "settings.json")
           (read-file (user-data-file "settings.json")))
   (format t "recent: ~S~%" (add-recent-document "/tmp/a.txt")))
+
+;;; files dropped on a pane from another application (:drop-callback)
+(define-interface drop-target ()
+  ((dropped :initform nil :accessor dropped))
+  (:panes
+   (box title-pane :text "drop here"
+                   :drop-callback (lambda (pane paths)
+                                    (setf (dropped (pane-interface pane)) paths)))
+   (other title-pane :text "not here")))
+
+(let* ((root (make-root))
+       (interface (display (make-instance 'drop-target) :container root))
+       (box (find-node root "span" :class "ui-pane ui-title-pane"))
+       (other (find-node root "span" :class "ui-pane ui-title-pane" :index 1)))
+  (format t "~&~%== files dropped on a pane~%")
+  (fire box "dragover" '(:files ("/tmp/a.txt")))
+  (fire box "drop" '(:files ("/tmp/a.txt" "/tmp/b.png")))
+  (format t "dropped: ~S~%" (dropped interface))
+  ;; (a drop of no files, and on a pane without :drop-callback)
+  (setf (dropped interface) nil)
+  (fire box "drop" '())
+  (format t "listener of the other: ~S, dropped: ~S~%"
+          (and (assoc "drop" (ui::snode-listeners other) :test #'string=) t) (dropped interface))
+  (quit-interface interface))

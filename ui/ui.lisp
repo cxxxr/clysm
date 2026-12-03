@@ -38,7 +38,7 @@
    "MENU-ITEM-P" "MENU-ITEM-KEY" "MENU-ITEM-LABEL" "MENU-ITEM-FUNCTION" "MENU-ITEM-ENABLED" "MENU-ITEM-CHECKED" "MENU-ITEM-ITEMS"
    "APPLICATION-MENUS" "KEY-ACTION" "*KEY-HANDLERS*" "PARSE-MNEMONIC"
    "MENU" "MENU-ENTRY" "MENU-TITLE" "MENU-ITEMS" "MENU-ENTRY-TITLE" "MENU-ENTRY-CHECKED"
-   "MENU-ENTRY-ENABLED" "PANE-MENU" "INTERFACE-MENUS" "*INTERFACES*"
+   "MENU-ENTRY-ENABLED" "PANE-MENU" "PANE-DROP-CALLBACK" "INTERFACE-MENUS" "*INTERFACES*"
    "COMMAND-PARAMETERS" "COMMAND-TABLE" "*COMMAND-TABLES*" "COMMAND-ACTIVE-P"
    ;; presentations (present.lisp)
    "PRESENT" "PRESENT-OBJECT" "WITH-OUTPUT-AS-PRESENTATION" "PRESENTING"
@@ -117,7 +117,7 @@
    "NODE-FOLLOWS-P" "REQUEST-FLUSH" "RESOLVE-CONTAINER"
    "EVENT-GET" "EVENT-TARGET-GET" "STOP-EVENT" "NODE-CALL" "NODE-RECT" "OVERLAY-CONTAINER"
    "SET-GLOBAL-LISTENER" "SET-TITLE" "PREVIOUS-SIBLING-SIZE"
-   "CAPTURE-POINTER" "VIEWPORT-SIZE" "BEGIN-DRAG" "REVEAL-SELECTION" "EVENT-POSITION" "NATIVE-MENUS-P" "*ERROR-MESSAGE-FUNCTION*"
+   "CAPTURE-POINTER" "VIEWPORT-SIZE" "BEGIN-DRAG" "DRAG-FILES-P" "EVENT-FILES" "REVEAL-SELECTION" "EVENT-POSITION" "NATIVE-MENUS-P" "*ERROR-MESSAGE-FUNCTION*"
    "DISPLAY-SYSTEM-WINDOW" "CLOSE-SYSTEM-WINDOW" "RAISE-SYSTEM-WINDOW"
    "*PASTE-FUNCTION*" "*PASTE-PROMPT*" "CAN-WAIT-P" "WAIT-FOR" "WAIT-FOR-ANSWER" "*RESTART-CHOOSER*" "BACKEND-WAITER"
    "BACKEND-MESSAGE-BOX" "BACKEND-USER-DATA-FILE" "BACKEND-ADD-RECENT-DOCUMENT"
@@ -215,6 +215,14 @@ following events of that pointer.")
 (defgeneric begin-drag (backend event text)
   (:documentation "The drag that EVENT starts carries TEXT (for other applications).")
   (:method (backend event text) nil))
+(defgeneric drag-files-p (backend event)
+  (:documentation "True if the drag event EVENT (dragover) carries files, from another
+application or the system's file manager.")
+  (:method (backend event) nil))
+(defgeneric event-files (backend event)
+  (:documentation "The files that the drop EVENT carries: a list of their paths (in a
+browser, which does not tell them, of their names).")
+  (:method (backend event) nil))
 (defgeneric install-commands (backend &key &allow-other-keys)
   (:documentation "Make the commands available to the user in the way of
 BACKEND: in a browser by their keys, in the desktop application also in the
