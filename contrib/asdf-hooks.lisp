@@ -12,9 +12,6 @@
                     "static-vectors" "bordeaux-threads"))
     (pushnew (merge-pathnames (concatenate 'string system "/") contrib) *central-registry* :test #'equal)))
 
-;;; The GUI framework (ui/clysm-ui.asd): the systems clysm-ui, clysm-ui/sexp...
-(pushnew (merge-pathnames "ui/" (sys::%clysm-root)) *central-registry* :test #'equal)
-
 ;;; The image that builds a native program (`clysm build --target native`)
 ;;; compiles the systems with :CLYSM-NATIVE and the native platform's
 ;;; features: their fasls are kept apart from those of the WebAssembly

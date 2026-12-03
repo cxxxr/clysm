@@ -11,10 +11,12 @@ above), so that later branches build on it.
 
 ## The native GUI engine
 
-There is a plan to build native desktop GUI applications (like Zed or
-Figma's desktop app) from Clysm's `ui/` framework and the core of Clairn
-(github.com/cxxxr/clairn, `~/src/clairn`) as the engine that styles, lays
-out and draws them, shipped as native programs (`--target native`). The
-plan is `docs/gui-engine.md` in Clairn (Japanese); its section 6 lists the
-changes it asks of Clysm (`ui/` as an ASDF system, C files of one's own in
-a native build, structures by value in CFFI, OS threads).
+Clairn (github.com/cxxxr/clairn, `~/src/clairn`) builds native desktop GUI
+applications (like Zed or Figma's desktop app) with Clysm's `--target
+native`: its GUI framework Stele (Clairn's `stele/ui/`, which was `ui/`
+here; the system `stele`, the package `STELE/UI`) and its core as the
+engine that styles, lays out and draws them. The plan is
+`docs/gui-engine.md` in Clairn (Japanese); its section 6 lists the changes
+it asks of Clysm (C files of one's own in a native build, structures by
+value in CFFI, OS threads).  The framework, its tests and its manual are
+no longer here: change them in Clairn.

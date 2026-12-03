@@ -1,5 +1,7 @@
 # Clysm の ADE 設計
 
+(2026-12-04: ここで `ui/` と書いている GUI フレームワークは Clairn に移った。Clairn の `stele/ui/`、システム `stele`、パッケージ `STELE/UI`。)
+
 ADE は Agentic Development Environment、人間と AI エージェントが同じ環境で開発する場を指す。
 この文書は、Clysm の性質を使った ADE の設計と、その実装の進み具合を記す。
 
