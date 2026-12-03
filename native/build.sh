@@ -16,7 +16,9 @@ OPT=${CLYSM_NATIVE_OPT:--O2}; KEEP=
 JOBS=$CLYSM_NATIVE_JOBS
 if [ -z "$JOBS" ]; then
   JOBS=$(nproc 2>/dev/null || echo 4)
-  MEM=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo 2>/dev/null)
+  # (only Linux has /proc/meminfo; elsewhere awk fails, which set -e must not
+  # take for a failure of the build)
+  MEM=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo 2>/dev/null || true)
   if [ -n "$MEM" ] && [ "$MEM" -lt "$JOBS" ]; then JOBS=$((MEM > 1 ? MEM : 1)); fi
 fi
 RUNTIME_ONLY=
