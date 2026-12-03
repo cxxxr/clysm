@@ -83,7 +83,7 @@ stele eval '(setf *status* "hello from eval")'
 コールバックはシンボルで渡すと、関数を定義し直したときに新しい定義が使われます（`:print-function 'item-title`。`#'item-title` だと古い関数を持ち続けます）。インターフェースのペインやレイアウトを変えたときは、インターフェースを作り直します。`defstate` の変数の値はそのまま残ります。
 
 ```lisp
-(clairn-ui/dev:restart-application)
+(stele/dev:restart-application)
 ```
 
 ### 実行ファイルを作る
@@ -148,11 +148,11 @@ notes/
 
 ### 画像などのファイル
 
-実行ファイルの横に置くファイル（画像、データ）のディレクトリを **リソースのディレクトリ** と呼びます。環境変数 `STELE_RESOURCES` があればそこ、なければ実行ファイルの `../share/NAME/` です（18.9 の配布の形）。ページの URL はこのディレクトリなので、CSS の `url(logo.png)` やマークアップの `(:img :src "logo.png")` はここのファイルを指します。Lisp からは `(clairn-ui/window:resource-file "data.txt")` でパスを得られます。
+実行ファイルの横に置くファイル（画像、データ）のディレクトリを **リソースのディレクトリ** と呼びます。環境変数 `STELE_RESOURCES` があればそこ、なければ実行ファイルの `../share/NAME/` です（18.9 の配布の形）。ページの URL はこのディレクトリなので、CSS の `url(logo.png)` やマークアップの `(:img :src "logo.png")` はここのファイルを指します。Lisp からは `(stele/window:resource-file "data.txt")` でパスを得られます。
 
 ### 設定を保存する
 
-`stored-text` と `store-text`（[9章](09-dialogs.md)）は、`$STELE_DATA`、なければ `$XDG_DATA_HOME/clairn-ui`、なければ `~/.local/share/clairn-ui` のファイルに書きます。
+`stored-text` と `store-text`（[9章](09-dialogs.md)）は、`$STELE_DATA`、なければ `$XDG_DATA_HOME/stele`、なければ `~/.local/share/stele` のファイルに書きます。
 
 ## 18.5 見た目
 
@@ -226,7 +226,7 @@ ui のプログラムは1つのスレッドで動き、コールバックが戻�
 |---|---|
 | `(clairn.platform:run-in-background function)` | `function` を別のスレッドで呼び、ハンドルを返す |
 | `(clairn.platform:background-result handle)` | 3つの値: 終わったか、`function` の値、エラー。終わっていなければ `nil`。終わっていれば `t` と値と `nil`。エラーで終わったときは `t`、`nil`、そのコンディション |
-| `(clairn-ui/window:poll-while function &optional (interval 16))` | `function` を、真を返す間、フレームの前に（`interval` ミリ秒ごとに）呼ぶ |
+| `(stele/window:poll-while function &optional (interval 16))` | `function` を、真を返す間、フレームの前に（`interval` ミリ秒ごとに）呼ぶ |
 
 ```lisp
 (defun count-matches (text)
@@ -234,7 +234,7 @@ ui のプログラムは1つのスレッドで動き、コールバックが戻�
          (handle (clairn.platform:run-in-background
                   (lambda () (count-if (lambda (line) (search text line)) lines)))))
     (setf *matches* :running)
-    (clairn-ui/window:poll-while
+    (stele/window:poll-while
      (lambda ()
        (multiple-value-bind (done n error) (clairn.platform:background-result handle)
          (cond ((not done) t)                  ; まだ: また呼ばれる
@@ -298,7 +298,7 @@ ui のプログラムは1つのスレッドで動き、コールバックが戻�
 - Clairn の `scripts/ui-sbcl` は、ui のプログラムを SBCL で動かして、決まった操作の時間を測ります（`sb-sprof` も使えます）。例のエディタを測るには、Clairn のディレクトリで次のようにします。
 
   ```sh
-  SDL_VIDEO_DRIVER=offscreen scripts/ui-sbcl --main '(clairn-ui/bench:run)' '' \
+  SDL_VIDEO_DRIVER=offscreen scripts/ui-sbcl --main '(stele/bench:run)' '' \
     ui-backend/examples/editor.css ui-backend/examples/editor.lisp ui-backend/examples/bench.lisp
   ```
 
@@ -372,7 +372,7 @@ Clairn の例のアドレス帳では、実行ファイルが 148 MB、同梱す
 
 Clairn での `message-box` は OS のメッセージボックス（SDL3。Linux では zenity、kdialog、X11 の順）で、押されるまで待ちます。`type` の `"error"` と `"warning"` はその種類のアイコンに、ほかは情報になります。題名はウィンドウの題名です。zenity も kdialog もなく X11 のディスプレイもないときと、環境変数 `CLAIRN_MESSAGE_BOX=builtin` のときは、ページの中のダイアログを出してすぐに `cancel` を返します（Clairn は処理の途中で待てません）。
 
-`user-data-file` のディレクトリは `store-text` と同じ（`STELE_DATA`、なければ `$XDG_DATA_HOME/clairn-ui`、それもなければ `~/.local/share/clairn-ui`）で、なければ作ります。`add-recent-document` は GTK と同じ形で `recently-used.xbel` に足すので、GTK のファイルダイアログや GNOME の「最近使用したファイル」に出ます。
+`user-data-file` のディレクトリは `store-text` と同じ（`STELE_DATA`、なければ `$XDG_DATA_HOME/stele`、それもなければ `~/.local/share/stele`）で、なければ作ります。`add-recent-document` は GTK と同じ形で `recently-used.xbel` に足すので、GTK のファイルダイアログや GNOME の「最近使用したファイル」に出ます。
 
 ウィンドウのクラスは、`stele run` ではシステムの名前、作った実行ファイルでは実行ファイルの名前です（`stele package` の `.desktop` の `StartupWMClass` と同じ）。違う名前にするには `stele.sexp` に `:app-id "notes"` を書きます。
 
@@ -386,6 +386,6 @@ Clairn での `message-box` は OS のメッセージボックス（SDL3。Linux
 
 **`libSDL3.so.0` が見つからない**: 開発のマシンでは SDL3 と SDL3_image を入れます。配った先では `AppRun`（または `install.sh` で入れた `bin/NAME`）から起動すると、同梱した `usr/lib/NAME/` が使われます。`usr/bin/NAME` を `usr/lib/NAME/` から離れた場所に移さないでください。
 
-**スタイルシートを変えても、Lisp を変えても反映されない**: Lisp は `--watch` のときだけ読み込み直されます。関数を `#'名前` で渡したコールバックは古い定義のままです。ペインやレイアウトを変えたら `(clairn-ui/dev:restart-application)` を評価します。ウィンドウの最初の大きさ（`:best-width` など）はプログラムを起動し直したときに使われます。
+**スタイルシートを変えても、Lisp を変えても反映されない**: Lisp は `--watch` のときだけ読み込み直されます。関数を `#'名前` で渡したコールバックは古い定義のままです。ペインやレイアウトを変えたら `(stele/dev:restart-application)` を評価します。ウィンドウの最初の大きさ（`:best-width` など）はプログラムを起動し直したときに使われます。
 
 **ファイルのダイアログが出ない**: XDG デスクトップポータルがない環境では、パスを入力するダイアログになります。テストでは `CLAIRN_FILE_DIALOG=builtin` で常にそうできます。
