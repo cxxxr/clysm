@@ -92,6 +92,7 @@
    "BROWSER-PANE" "BROWSER-PANE-URL" "IMAGE-PANE" "IMAGE-PANE-URL" "COLOR-PANE" "COLOR-PANE-COLOR"
    "SIMPLE-LAYOUT" "PINBOARD-LAYOUT" "INTERFACE-POINTER-DOCUMENTATION"
    "DOCKING-LAYOUT" "INTERFACE-WINDOW" "RAISE-INTERFACE" "TILE-WINDOWS" "CASCADE-WINDOWS"
+   "INTERFACE-SYSTEM-WINDOW"
    "WINDOW-X" "WINDOW-Y" "WINDOW-WIDTH" "WINDOW-HEIGHT" "WINDOW-MAXIMIZED" "*WINDOWS*"
    "INTERFACE-DESTROY-CALLBACK" "PANE-MOUNTED" "PANE-UNMOUNTED"
    "GRAPH-PANE" "GRAPH-PANE-ROOTS" "GRAPH-PANE-DIRECTION" "DRAW-IMAGE"
@@ -117,11 +118,13 @@
    "EVENT-GET" "EVENT-TARGET-GET" "STOP-EVENT" "NODE-CALL" "NODE-RECT" "OVERLAY-CONTAINER"
    "SET-GLOBAL-LISTENER" "SET-TITLE" "PREVIOUS-SIBLING-SIZE"
    "CAPTURE-POINTER" "VIEWPORT-SIZE" "BEGIN-DRAG" "REVEAL-SELECTION" "EVENT-POSITION" "NATIVE-MENUS-P" "*ERROR-MESSAGE-FUNCTION*"
+   "DISPLAY-SYSTEM-WINDOW" "CLOSE-SYSTEM-WINDOW" "RAISE-SYSTEM-WINDOW"
    "*PASTE-FUNCTION*" "*PASTE-PROMPT*" "CAN-WAIT-P" "WAIT-FOR" "WAIT-FOR-ANSWER" "*RESTART-CHOOSER*" "BACKEND-WAITER"
    ;; the backends: dom.lisp, sexp.lisp
    "DOM-BACKEND" "INSTALL-COMMANDS"
    "SEXP-BACKEND" "MAKE-ROOT" "TO-SEXP" "FIRE" "FIND-NODE" "FIND-NODES" "BACKEND-LOG"
    "FIRE-GLOBAL" "NODE-TEXT" "BACKEND-FILE" "NAMED-ROOT" "NAMED-ROOTS"
+   "BACKEND-SYSTEM-WINDOWS" "SYSTEM-WINDOW-ROOT"
    "BACKEND-CHOOSER"
    ;; the desktop application (desktop.lisp)
    "DESKTOP-BACKEND" "DESKTOP-P" "READ-FILE" "WRITE-FILE" "DESKTOP-FILE-ERROR"
@@ -231,6 +234,29 @@ the backend gives its window of the system the interface's size
 \(INTERFACE-BEST-WIDTH...), minimum size (PANE-MIN-WIDTH...) and icon, and
 closing that window quits the application (QUIT-APPLICATION with :CONFIRM T).")
   (:method (backend interface container) nil))
+(defgeneric display-system-window (backend interface &key x y width height)
+  (:documentation "Show INTERFACE in a new window of the system (DISPLAY with :WINDOW
+:SYSTEM): return the backend whose display is that window — DISPLAY mounts the
+interface into its container NIL, and what is opened from there (dialogs,
+menus, windows above the application) is shown there —, or NIL if BACKEND
+has no windows of the system: then the interface is shown in a window above
+the application, as with :WINDOW T.  X and Y: where on the screen (NIL: where
+the system puts it); WIDTH and HEIGHT: its size, unless the interface has
+INTERFACE-BEST-WIDTH and INTERFACE-BEST-HEIGHT.  The window has the title of
+the interface (SET-TITLE of the new backend), its minimum size and icon; its
+close button calls QUIT-INTERFACE, which asks its
+INTERFACE-CONFIRM-DESTROY-FUNCTION.")
+  (:method (backend interface &key x y width height)
+    (declare (ignore backend interface x y width height))
+    nil))
+(defgeneric close-system-window (backend)
+  (:documentation "Close the window of the system whose backend is BACKEND (what
+DISPLAY-SYSTEM-WINDOW returned): its interface has been taken off it.")
+  (:method (backend) (declare (ignore backend)) nil))
+(defgeneric raise-system-window (backend)
+  (:documentation "Put the window of the system whose backend is BACKEND in front of
+the others, with the keyboard (RAISE-INTERFACE).")
+  (:method (backend) (declare (ignore backend)) nil))
 (defgeneric choose-file-name (backend continuation &key operation title filters directory
                                                         default-name many)
   (:documentation "Let the user choose a file — OPERATION :OPEN (an existing one),

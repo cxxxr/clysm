@@ -37,6 +37,19 @@
 (defstate *dialogs* nil "The dialogs on the screen, the topmost last (dialog.lisp).")
 (defstate *windows* nil "The windows on the screen (pane.lisp), in the order they were made.")
 (defstate *popup* nil "The popup menu: NIL or (x y item...).")
+(defvar *popup-backend* nil "The backend *POPUP* was opened with.")
+
+(defvar *system-windows* nil
+  "The backends of the windows of the system that are open (DISPLAY with
+:WINDOW :SYSTEM).")
+
+(defun shown-here-p (backend)
+  "True if what was opened with BACKEND (a dialog, a window above the
+application, a menu) is shown in the overlay of *BACKEND*: a window of the
+system shows what was opened in it, the others share what they open."
+  (or (eq backend *backend*)
+      (not (or (member backend *system-windows*)
+               (member *backend* *system-windows*)))))
 (defstate *input-context* nil "What ACCEPT is waiting for, or NIL.")
 (defstate *interactors* nil "The interactor panes on the screen (stream.lisp).")
 
@@ -107,22 +120,25 @@ its own, shown while the pointer is on it."
   "True while the user is asked to choose a presentation."
   (and *input-context* t))
 
-(defstruct input-context type prompt continuation)
-(defstruct dialog interface continuation (modal t))
+(defstruct input-context type prompt continuation (backend *backend*))
+(defstruct dialog interface continuation (modal t) (backend *backend*))
 
 (defcomponent overlay ()
   (:div :class "ui-overlay"
     ;; the windows of pane.lisp
-    (mapcar (lambda (window) (keyed window (window-view window))) *windows*)
-    (mapcar (lambda (dialog) (keyed dialog (dialog-view dialog))) *dialogs*)
+    (mapcar (lambda (window) (keyed window (window-view window)))
+            (remove-if-not #'shown-here-p *windows* :key 'window-backend))
+    (mapcar (lambda (dialog) (keyed dialog (dialog-view dialog)))
+            (remove-if-not #'shown-here-p *dialogs* :key #'dialog-backend))
     ;; (an interactor asks in its own line)
-    (when (and *input-context* (null (active-interactors)))
+    (when (and *input-context* (null (active-interactors))
+               (shown-here-p (input-context-backend *input-context*)))
       (:div :class "ui-accept-bar" :role "status"
         (:span (input-context-prompt *input-context*))
         (:button :type "button" :class "ui-push-button"
                  :on-click (lambda (&optional event) (declare (ignore event)) (cancel-accept))
                  *abort-label*)))
-    (when *popup*
+    (when (and *popup* (shown-here-p *popup-backend*))
       (destructuring-bind (x y &rest items) *popup*
         (:div :class "ui-popup"
           (:div :class "ui-menu-backdrop"
@@ -154,7 +170,8 @@ its own, shown while the pointer is on it."
 menu item (MAKE-MENU-ITEM label function &key enabled key), the name of a
 command, a list (command argument...) or :SEPARATOR."
   (ensure-overlay)
-  (setf *popup*
+  (setf *popup-backend* *backend*
+        *popup*
         (list* (round x) (round y)
                (mapcar (lambda (item)
                          (cond ((menu-item-p item) item)

@@ -846,6 +846,77 @@ lines" :rows 3))
     (format t "windows left: ~D, on the screen: ~S~%" (length (frames))
             (and (or (member a *interfaces*) (member b *interfaces*)) t))))
 
+;;; windows of the system: a backend each, the state shared
+
+(defstate *shared-text* "one")
+
+(define-interface shared-view ()
+  ()
+  (:panes
+   (text title-pane :text (computed *shared-text*))
+   (change push-button :text "Change"
+           :callback (lambda (data interface)
+                       (declare (ignore data interface))
+                       (setf *shared-text* "three"))))
+  (:default-initargs :title "Shared"))
+
+(let* ((*backend* (make-instance 'sexp-backend :system-windows t))
+       (root (make-root))
+       (main (display (make-instance 'shared-view) :container root))
+       (closed '()))
+  (backend-log *backend*)
+  (let* ((second (display (make-instance 'shared-view
+                                         :title "Second" :best-width 300 :best-height 200
+                                         :confirm-destroy-function
+                                         (lambda (interface) (declare (ignore interface))
+                                           (push :asked closed) t)
+                                         :destroy-callback
+                                         (lambda (interface) (declare (ignore interface))
+                                           (push :destroyed closed)))
+                          :window :system :x 40 :y 50))
+         (window (first (backend-system-windows *backend*))))
+    (format t "~&~%== windows of the system~%")
+    (format t "opened: ~S, in a window above: ~S~%" (backend-log *backend*)
+            (and (interface-window second) t))
+    (show "the window" (system-window-root window))
+    (format t "its title: ~S~%" (remove :title (backend-log window) :key #'first :test-not #'eq))
+    (setf *shared-text* "two")
+    (flush)
+    (format t "both follow: ~S ~S~%" (node-text root) (node-text (system-window-root window)))
+    ;; its listeners run with its backend
+    (fire (find-node (system-window-root window) "button") "click")
+    (format t "changed in the window: ~S ~S~%" (node-text root) (node-text (system-window-root window)))
+    ;; a dialog and a window above the application opened there are shown there
+    (let ((*backend* window))
+      (display-dialog (make-instance 'note-window :title "In the window"))
+      (display (make-instance 'note-window :title "Above, in the window") :window t))
+    (flush)
+    (format t "dialogs: ~D in the window, ~D in the main one; windows above: ~D, ~D~%"
+            (length (find-nodes (overlay-container window) "dialog"))
+            (length (find-nodes (overlay-container *backend*) "dialog"))
+            (length (find-nodes (overlay-container window) "div" :class "ui-top-window ui-active"))
+            (length (find-nodes (overlay-container *backend*) "div" :class "ui-top-window ui-active")))
+    (raise-interface second)
+    (format t "raised: ~S~%" (backend-log *backend*))
+    ;; QUIT-INTERFACE (the close button of the window) asks, closes it and what is in it
+    (format t "quit: ~S, ~S~%" (quit-interface second) (reverse closed))
+    (format t "closed: ~S, windows ~S, system window ~S, dialogs ~D, on the screen ~S~%"
+            (backend-log *backend*) (backend-system-windows *backend*)
+            (interface-system-window second) (length ui::*dialogs*)
+            (and (member second *interfaces*) t))
+    (setf *shared-text* "four")
+    (flush)
+    (format t "the main one follows still: ~S~%" (node-text root)))
+  (quit-interface main))
+
+;;; a backend without windows of the system: :SYSTEM is a window above the application
+(let ((interface (display (make-instance 'note-window :title "Fallback") :window :system)))
+  (format t "fallback: ~S ~S~%" (and (interface-window interface) t)
+          (interface-system-window interface))
+  (quit-interface interface)
+  (flush)
+  (backend-log *backend*))
+
 ;;; a docking layout
 
 (let* ((root (make-root))

@@ -41,6 +41,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`backend-file`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-log`](sexp.md#backend-log) | Function | [The S-expression backend](sexp.md) |
 | [`backend-read-file`](core.md#backend-read-file) | Generic function | [Markup, components and state](core.md) |
+| [`backend-system-windows`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-waiter`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-write-file`](core.md#backend-write-file) | Generic function | [Markup, components and state](core.md) |
 | [`begin-drag`](core.md#begin-drag) | Generic function | [Markup, components and state](core.md) |
@@ -77,6 +78,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`choose-file-to-save`](dialogs.md#choose-file-to-save) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`choose-restart`](core.md#choose-restart) | Generic function | [Markup, components and state](core.md) |
 | [`clipboard`](dialogs.md#clipboard) | Function | [Dialogs, files and the clipboard](dialogs.md) |
+| [`close-system-window`](core.md#close-system-window) | Generic function | [Markup, components and state](core.md) |
 | [`collection-items`](panes.md#choice) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`collection-print-function`](panes.md#choice) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`collection-test`](panes.md#choice) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
@@ -119,6 +121,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`display-message`](dialogs.md#display-message) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`display-pane`](panes.md#display-pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`display-pane-text`](panes.md#display-pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`display-system-window`](core.md#display-system-window) | Generic function | [Markup, components and state](core.md) |
 | [`docking-layout`](panes.md#docking-layout) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`docking-layout-orientation`](panes.md#docking-layout) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`dom-backend`](dom.md#dom-backend) | Class | [The DOM backend](dom.md) |
@@ -177,6 +180,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`interface-menu-bar`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-menus`](panes.md#interface-menus) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-pointer-documentation`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`interface-system-window`](panes.md#interface) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-title`](panes.md#interface-title) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`interface-window`](panes.md#interface-window) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`invoke-command`](commands.md#invoke-command) | Function | [Commands and menu items](commands.md) |
@@ -296,6 +300,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`radio-button-group`](panes.md#radio-button) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`radio-button-panel`](panes.md#radio-button-panel) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`raise-interface`](panes.md#raise-interface) | Function | [Panes, layouts, menus and interfaces](panes.md) |
+| [`raise-system-window`](core.md#raise-system-window) | Generic function | [Markup, components and state](core.md) |
 | [`range`](panes.md#range) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`range-end`](panes.md#range) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`range-start`](panes.md#range) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
@@ -333,6 +338,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`stream-pane-display-function`](streams.md#stream-pane) | Accessor | [Stream panes and the interactor](streams.md) |
 | [`switchable-layout`](panes.md#switchable-layout) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`switchable-layout-visible-child`](panes.md#switchable-layout) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`system-window-root`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`tab-layout`](panes.md#tab-layout) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`tab-layout-visible-child-function`](panes.md#tab-layout) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`text-input-choice`](panes.md#text-input-choice) | Model class | [Panes, layouts, menus and interfaces](panes.md) |

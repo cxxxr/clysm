@@ -81,7 +81,7 @@
 | `(contain pane &rest initargs)` | ペインを1つ、そのために作ったインターフェースで表示します。 |
 | `(quit-interface interface)` | 表示をやめます。ペインを渡すと、そのペインのインターフェースを閉じます。 |
 
-`display` の `container` は、表示する場所です。DOM バックエンドでは CSS セレクタ（既定は `"#app"`）か DOM の要素です。`:window t` を渡すと、ページの中に移動できるウィンドウとして表示します（[ウィンドウ](12-windows.md)）。ダイアログとして表示するには `display-dialog` を使います（[ダイアログ](09-dialogs.md)）。
+`display` の `container` は、表示する場所です。DOM バックエンドでは CSS セレクタ（既定は `"#app"`）か DOM の要素です。`:window t` を渡すと、ページの中に移動できるウィンドウとして表示します。`:window :system` なら OS の別のウィンドウです（Clairn のネイティブ描画。[ウィンドウ](12-windows.md)）。ダイアログとして表示するには `display-dialog` を使います（[ダイアログ](09-dialogs.md)）。
 
 インターフェースのタイトル（`:title`、`interface-title`）は、ページに表示したときはブラウザのウィンドウのタイトルに、ウィンドウやダイアログのときはその見出しになります。
 

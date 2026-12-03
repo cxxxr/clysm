@@ -18,7 +18,7 @@
 | `gp:draw-line` などのグラフィックスポート、`with-graphics-state`、変換 | `draw-line` など、同じ名前のマクロ | 図形の木。[描画](10-graphics.md) |
 | `:input-model` | `:press-callback`、`:motion-callback`、`:release-callback` | |
 | `set-clipboard`、`clipboard` | 同じ名前 | |
-| 複数のトップレベルウィンドウ | `display ... :window t` | ページの中のウィンドウ。[ウィンドウ](12-windows.md) |
+| 複数のトップレベルウィンドウ | `display ... :window t`、`display ... :window :system` | ページの中のウィンドウ、Clairn のネイティブ描画では OS の別のウィンドウも。[ウィンドウ](12-windows.md) |
 | `:visible-min-width` などの大きさの指定 | `:width`、`:min-width`、`:stretch` など | CSS の長さ |
 
 ## 17.2 CLIM

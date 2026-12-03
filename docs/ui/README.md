@@ -20,7 +20,7 @@ Clysm UI は、Common Lisp で書いたプログラムを WebAssembly にコン�
 9. [ダイアログ](guide/09-dialogs.md) — 問い合わせ、ファイル、クリップボード、エラー
 10. [描画](guide/10-graphics.md) — 図形とグラフ
 11. [ストリームペインとインタラクタ](guide/11-streams.md) — `format` で書く画面、コマンド行
-12. [ウィンドウ](guide/12-windows.md) — ページの中の複数のウィンドウ
+12. [ウィンドウ](guide/12-windows.md) — ページの中の複数のウィンドウ、OS の別のウィンドウ
 13. [コンポーネントとマークアップ](guide/13-components.md) — 下の層と、新しいペインの作り方
 14. [デスクトップアプリケーション](guide/14-desktop.md) — Electron で動かす
 15. [開発とテスト](guide/15-development.md) — REPL での開発、ブラウザなしのテスト、バックエンド
