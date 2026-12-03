@@ -306,6 +306,27 @@ instance of it the value of *BACKEND*."))
                (let ((n (parse-integer answer :junk-allowed t)))
                  (and n (<= 1 n (length restarts)) (nth (1- n) restarts)))))))))
 
+;;; a message box where the program cannot wait for a dialog of the page:
+;;; the browser's alert (one button) or prompt (the number of a button)
+
+(defmethod backend-message-box ((backend dom-backend) message &key detail buttons type cancel)
+  (declare (ignore type))
+  (if (can-wait-p backend)
+      (call-next-method)
+      (let ((window (js:global))
+            (text (if detail (format nil "~A~%~%~A" message detail) message)))
+        (if (null (cdr buttons))
+            (progn (js:call window "alert" text) 0)
+            (let ((answer (js:call window "prompt"
+                                   (format nil "~A~%~%~{~D: ~A~%~}" text
+                                           (loop for button in buttons for i from 1
+                                                 collect i collect button))
+                                   "1")))
+              (or (and (stringp answer)
+                       (let ((n (parse-integer answer :junk-allowed t)))
+                         (and n (<= 1 n (length buttons)) (1- n))))
+                  cancel))))))
+
 ;;; commands: their keys
 
 (defun event-key (event)

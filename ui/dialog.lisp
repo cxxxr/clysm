@@ -324,6 +324,61 @@ Return PATH."
   (setf (gethash path *memory-files*) text)
   nil)
 
+(defun user-data-file (name)
+  "The path of the file NAME in the directory for the application's own data
+\(for READ-FILE and WRITE-FILE): in the desktop application Electron's
+directory (CLYSM_USER_DATA in its place), natively (Clairn) the data
+directory of the application; elsewhere a name among the files kept for
+this run."
+  (backend-user-data-file *backend* name))
+
+(defmethod backend-user-data-file (backend name)
+  (concatenate 'string "user-data/" name))
+
+(defun add-recent-document (path)
+  "Add the file PATH to the recent documents of the system (the menu of the
+application in the dock or the task bar, the recent files of the file
+dialogs).  Where there is no such list it does nothing."
+  (backend-add-recent-document *backend* path))
+
+(defmethod backend-add-recent-document (backend path)
+  nil)
+
+;;; A message box: the system's (the desktop application, Clairn), else a
+;;; dialog of the page.
+
+(defun message-box (message &key detail (buttons (list *ok-label*)) (type "info")
+                                 (cancel (1- (length buttons))))
+  "Show MESSAGE (and DETAIL) with BUTTONS; return the index of the chosen
+button (CANCEL, by default the last, if the box is closed).  TYPE is
+\"info\", \"warning\", \"error\" or \"question\".  The message box is the
+system's where the backend has one (BACKEND-MESSAGE-BOX), else a dialog of
+the page, waited for where the program can wait (CAN-WAIT-P); elsewhere the
+dialog is shown and MESSAGE-BOX returns CANCEL at once."
+  (backend-message-box *backend* message :detail detail :buttons buttons :type type
+                                         :cancel cancel))
+
+(defun message-box-interface (message detail buttons)
+  "The dialog of MESSAGE-BOX, answered with the index of a button."
+  (make-dialog-interface
+   nil message
+   (and detail (list (make-instance 'display-pane :text detail :class "ui-message-detail")))
+   (loop for text in buttons
+         for i from 0
+         collect (let ((i i))
+                   ;; the first is the default (Return), as in Electron's
+                   (dialog-button text (lambda () (exit-dialog i)) (= i 0))))))
+
+(defmethod backend-message-box (backend message &key detail buttons type cancel)
+  (declare (ignore type))
+  (if (can-wait-p backend)
+      (wait-for-answer
+       (lambda (answer)
+         (display-dialog (message-box-interface message detail buttons)
+                         :continuation (lambda (i okp) (funcall answer (if okp i cancel))))))
+      (progn (display-dialog (message-box-interface message detail buttons))
+             cancel)))
+
 (defun set-clipboard (text)
   "Put the string TEXT on the clipboard."
   (write-clipboard *backend* text))

@@ -225,7 +225,7 @@ ui のプログラムは1つのスレッドで動き、コールバックが戻�
 | 関数 | すること |
 |---|---|
 | `(clairn.platform:run-in-background function)` | `function` を別のスレッドで呼び、ハンドルを返す |
-| `(clairn.platform:background-result handle)` | 終わっていれば真と `function` の値の2つの値。終わっていなければ `nil`。エラーで終わったときは値が `nil` |
+| `(clairn.platform:background-result handle)` | 3つの値: 終わったか、`function` の値、エラー。終わっていなければ `nil`。終わっていれば `t` と値と `nil`。エラーで終わったときは `t`、`nil`、そのコンディション |
 | `(clairn-ui/window:poll-while function &optional (interval 16))` | `function` を、真を返す間、フレームの前に（`interval` ミリ秒ごとに）呼ぶ |
 
 ```lisp
@@ -236,9 +236,13 @@ ui のプログラムは1つのスレッドで動き、コールバックが戻�
     (setf *matches* :running)
     (clairn-ui/window:poll-while
      (lambda ()
-       (multiple-value-bind (done n) (clairn.platform:background-result handle)
-         (if done (progn (setf *matches* n) nil) t))))))
+       (multiple-value-bind (done n error) (clairn.platform:background-result handle)
+         (cond ((not done) t)                  ; まだ: また呼ばれる
+               (error (setf *matches* (format nil "検索できません: ~A" error)) nil)
+               (t (setf *matches* n) nil)))))))
 ```
+
+値が `nil` になる処理でも、3つ目の値でエラーと区別できます（2つの値だけを受け取る書き方もそのまま動きます）。
 
 別のスレッドの関数は、`defstate` の変数や画面に触らず、値を返すだけにします。結果を状態に入れるのは `poll-while` の関数（画面のスレッド）です。Clairn の例のエディタでは、1万行の検索がこの形で 70〜120 ms かかり、その間も入力のフレームは 2〜4 ms で描かれます。
 
@@ -357,10 +361,19 @@ Clairn の例のアドレス帳では、実行ファイルが 148 MB、同梱す
 | ウィンドウの大きさ、最小の大きさ、アイコン | ○ | ○ | タイトルだけ |
 | 閉じるときに確かめる | ○ | ○ | — |
 | 複数の OS のウィンドウ（`display :window :system`、[12.6](12-windows.md#126-os-の別のウィンドウ)） | ○ | — （ページの中のウィンドウ） | — （ページの中のウィンドウ） |
-| `message-box`、`user-data-file`、`add-recent-document` | — | ○ | — |
+| `message-box` | OS（下）、なければページの中のダイアログ | OS | ページの中のダイアログ、`alert`、`prompt` |
+| `user-data-file` | データのディレクトリ（下） | ○ | この実行の間だけ |
+| `add-recent-document` | `~/.local/share/recently-used.xbel` | ○ | — |
+| ウィンドウのクラス（Wayland の app_id、X11 の WM_CLASS） | プログラムの名前（下） | ○ | — |
 | 日本語などの入力メソッド（変換中の文字の表示） | — （確定した文字は入る） | ○ | ○ |
 | ファイルのドラッグ＆ドロップ | — | ○ | ○ |
 | 自分で描く要素、別のスレッド | ○（18.7） | — | — |
+
+Clairn での `message-box` は OS のメッセージボックス（SDL3。Linux では zenity、kdialog、X11 の順）で、押されるまで待ちます。`type` の `"error"` と `"warning"` はその種類のアイコンに、ほかは情報になります。題名はウィンドウの題名です。zenity も kdialog もなく X11 のディスプレイもないときと、環境変数 `CLAIRN_MESSAGE_BOX=builtin` のときは、ページの中のダイアログを出してすぐに `cancel` を返します（Clairn は処理の途中で待てません）。
+
+`user-data-file` のディレクトリは `store-text` と同じ（`CLAIRN_UI_DATA`、なければ `$XDG_DATA_HOME/clairn-ui`、それもなければ `~/.local/share/clairn-ui`）で、なければ作ります。`add-recent-document` は GTK と同じ形で `recently-used.xbel` に足すので、GTK のファイルダイアログや GNOME の「最近使用したファイル」に出ます。
+
+ウィンドウのクラスは、`clairn-ui run` ではシステムの名前、作った実行ファイルでは実行ファイルの名前です（`clairn-ui package` の `.desktop` の `StartupWMClass` と同じ）。違う名前にするには `clairn-ui.sexp` に `:app-id "notes"` を書きます。
 
 ## 18.11 困ったとき
 

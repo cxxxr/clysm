@@ -4,7 +4,7 @@
 
 **Contents**
 
-- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`end-application`](#end-application), [`interface-displayed`](#interface-displayed), [`display-system-window`](#display-system-window), [`close-system-window`](#close-system-window), [`raise-system-window`](#raise-system-window), [`choose-file-name`](#choose-file-name), [`backend-read-file`](#backend-read-file), [`backend-write-file`](#backend-write-file), [`write-clipboard`](#write-clipboard), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
+- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`end-application`](#end-application), [`interface-displayed`](#interface-displayed), [`display-system-window`](#display-system-window), [`close-system-window`](#close-system-window), [`raise-system-window`](#raise-system-window), [`choose-file-name`](#choose-file-name), [`backend-read-file`](#backend-read-file), [`backend-write-file`](#backend-write-file), [`write-clipboard`](#write-clipboard), [`backend-message-box`](#backend-message-box), [`backend-user-data-file`](#backend-user-data-file), [`backend-add-recent-document`](#backend-add-recent-document), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
 - Errors: the user chooses a restart: [`choose-restart`](#choose-restart), [`*error-message-function*`](#xerror-message-functionx), [`*paste-function*`](#xpaste-functionx), [`*restart-chooser*`](#xrestart-chooserx), [`*abort-label*`](#xabort-labelx), [`call-with-error-dialog`](#call-with-error-dialog), [`with-error-dialog`](#with-error-dialog)
 - Observers: what runs again when the state it read changes: [`mounted`](#mounted), [`unmounted`](#unmounted), [`flush`](#flush), [`autorun`](#autorun), [`stop`](#stop)
 - Models: classes whose slots are observed: [`model-class`](#model-class), [`model`](#model), [`computed`](#computed), [`computed`](#computed), [`binding`](#binding), [`defmodel`](#defmodel), [`defstate`](#defstate)
@@ -527,6 +527,50 @@ says why it could not be written.
 ```
 
 Put `text` on the clipboard.
+
+
+<a id="backend-message-box"></a>
+### backend-message-box
+
+*Generic function*
+
+```lisp
+(backend-message-box backend message &key detail buttons type cancel)
+```
+
+Show `message` (and `detail`, or `nil`) with `buttons` (strings) and
+return the index of the button chosen, `cancel` if the box was closed
+(`message-box`, which gives every argument).  `type` is "info", "warning",
+"error" or "question".  A backend uses the message box of the system;
+the default (dialog.lisp) asks in a dialog of the page where it can wait for
+the answer (`can-wait-p`), else shows the message and returns `cancel` at once.
+
+
+<a id="backend-user-data-file"></a>
+### backend-user-data-file
+
+*Generic function*
+
+```lisp
+(backend-user-data-file backend name)
+```
+
+The path of the file `name` in the directory for the application's
+own data (`user-data-file`).  The default is a name among the files kept in
+memory for this run (`backend-read-file`).
+
+
+<a id="backend-add-recent-document"></a>
+### backend-add-recent-document
+
+*Generic function*
+
+```lisp
+(backend-add-recent-document backend path)
+```
+
+Add the file `path` to the documents the system lists as recently
+used (`add-recent-document`).  The default does nothing.
 
 
 <a id="stored-text"></a>

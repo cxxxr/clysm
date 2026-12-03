@@ -31,17 +31,20 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`accept-from-string`](streams.md#accept-from-string) | Generic function | [Stream panes and the interactor](streams.md) |
 | [`accept-presentation-type`](presentations.md#accept-presentation-type) | Generic function | [Presentations and popup menus](presentations.md) |
 | [`accepting-p`](presentations.md#accepting-p) | Function | [Presentations and popup menus](presentations.md) |
-| [`add-recent-document`](desktop.md#add-recent-document) | Function | [The desktop backend](desktop.md) |
+| [`add-recent-document`](dialogs.md#add-recent-document) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`application-menus`](commands.md#application-menus) | Function | [Commands and menu items](commands.md) |
 | [`application-pane`](panes.md#application-pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`application-pane-display-function`](panes.md#application-pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`autorun`](core.md#autorun) | Function | [Markup, components and state](core.md) |
+| [`backend-add-recent-document`](core.md#backend-add-recent-document) | Generic function | [Markup, components and state](core.md) |
 | [`backend-chooser`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-clipboard`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-file`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-log`](sexp.md#backend-log) | Function | [The S-expression backend](sexp.md) |
+| [`backend-message-box`](core.md#backend-message-box) | Generic function | [Markup, components and state](core.md) |
 | [`backend-read-file`](core.md#backend-read-file) | Generic function | [Markup, components and state](core.md) |
 | [`backend-system-windows`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
+| [`backend-user-data-file`](core.md#backend-user-data-file) | Generic function | [Markup, components and state](core.md) |
 | [`backend-waiter`](sexp.md#sexp-backend) | Accessor | [The S-expression backend](sexp.md) |
 | [`backend-write-file`](core.md#backend-write-file) | Generic function | [Markup, components and state](core.md) |
 | [`begin-drag`](core.md#begin-drag) | Generic function | [Markup, components and state](core.md) |
@@ -226,7 +229,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`menu-items`](panes.md#menu) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`menu-name`](panes.md#menu) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
 | [`menu-title`](panes.md#menu) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
-| [`message-box`](desktop.md#message-box) | Function | [The desktop backend](desktop.md) |
+| [`message-box`](dialogs.md#message-box) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`model`](core.md#model) | Class | [Markup, components and state](core.md) |
 | [`model-class`](core.md#model-class) | Class | [Markup, components and state](core.md) |
 | [`mount`](core.md#mount) | Function | [Markup, components and state](core.md) |
@@ -364,7 +367,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`tree-view-roots`](panes.md#tree-view-roots) | Function | [Panes, layouts, menus and interfaces](panes.md) |
 | [`unmount`](core.md#unmount) | Function | [Markup, components and state](core.md) |
 | [`unmounted`](core.md#unmounted) | Generic function | [Markup, components and state](core.md) |
-| [`user-data-file`](desktop.md#user-data-file) | Function | [The desktop backend](desktop.md) |
+| [`user-data-file`](dialogs.md#user-data-file) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`viewport-size`](core.md#viewport-size) | Generic function | [Markup, components and state](core.md) |
 | [`virtual-list`](panes.md#virtual-list) | Component | [Panes, layouts, menus and interfaces](panes.md) |
 | [`virtual-view`](panes.md#virtual-view) | Structure | [Panes, layouts, menus and interfaces](panes.md) |

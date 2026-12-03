@@ -33,13 +33,10 @@ desktop.lisp makes it *BACKEND* when the program runs there."))
 (defmethod end-application ((backend desktop-backend))
   (desktop-call "quit"))
 
-(defun user-data-file (name)
-  "The path of the file NAME in the directory for the application's own data."
+(defmethod backend-user-data-file ((backend desktop-backend) name)
   (desktop-call "userDataFile" name))
 
-(defun add-recent-document (path)
-  "Add the file PATH to the recent documents of the system (the menu of the
-application in the dock or the task bar)."
+(defmethod backend-add-recent-document ((backend desktop-backend) path)
   (desktop-call "addRecentDocument" path))
 
 ;;; the clipboard: the shell's, which (unlike the page's) does not need the
@@ -82,10 +79,7 @@ application in the dock or the task bar)."
     (funcall continuation answer)
     answer))
 
-(defun message-box (message &key detail (buttons '("OK")) (type "info") (cancel (1- (length buttons))))
-  "Show MESSAGE (and DETAIL) with BUTTONS; return the index of the chosen
-button (CANCEL, by default the last, if the box is closed).  TYPE is
-\"info\", \"warning\", \"error\" or \"question\"."
+(defmethod backend-message-box ((backend desktop-backend) message &key detail buttons type cancel)
   (desktop-call "messageBox" (js:object "message" message "detail" detail "buttons" buttons
                                         "type" type "cancelId" cancel)))
 

@@ -1212,3 +1212,36 @@ lines" :rows 3))
     ;; files (the default backend keeps them in memory)
     (write-file "/tmp/a.txt" "hello")
     (format t "read: ~S ~S~%" (read-file "/tmp/a.txt") (read-file "/tmp/none.txt"))))
+
+;;; ---- the message box, the data of the application, the recent documents
+
+;; where the program can wait: a dialog of the page, whose button answers
+(flet ((answer-with (thunk)
+         (setf (backend-waiter *backend*) thunk)))
+  (format t "~&~%== message box~%")
+  (answer-with (lambda ()
+                 (show "the message box" (overlay))
+                 (fire (find-node (overlay) "button" :index 1) "click")))
+  (format t "chosen: ~S~%" (message-box "Save the changes?" :detail "They are lost otherwise."
+                                                           :buttons '("Save" "Discard" "Cancel")
+                                                           :type "question"))
+  ;; Escape: CANCEL (the last button by default)
+  (answer-with (lambda () (fire (find-node (overlay) "dialog") "cancel")))
+  (format t "cancelled: ~S~%" (message-box "Quit?" :buttons '("Quit" "Stay")))
+  (answer-with (lambda () (fire (find-node (overlay) "dialog") "cancel")))
+  (format t "cancel given: ~S~%" (message-box "Quit?" :buttons '("Stay" "Quit") :cancel 0))
+  ;; one button, "OK"
+  (answer-with (lambda () (fire (find-node (overlay) "button") "click")))
+  (format t "ok: ~S, dialogs left: ~D~%" (message-box "Saved.") (length (find-nodes (overlay) "dialog")))
+  (setf (backend-waiter *backend*) nil)
+  ;; where it cannot: the dialog is shown, and CANCEL returned at once
+  (format t "not waited: ~S~%" (message-box "Disk full" :type "error" :buttons '("Retry" "Cancel")))
+  (flush)
+  (format t "dialogs: ~D~%" (length (find-nodes (overlay) "dialog")))
+  (fire (find-node (overlay) "button" :index 0) "click")
+  (format t "dialogs after a button: ~D~%" (length (find-nodes (overlay) "dialog")))
+  ;; the default data directory and recent documents: files kept for this run
+  (write-file (user-data-file "settings.json") "{}")
+  (format t "user data: ~S ~S~%" (user-data-file "settings.json")
+          (read-file (user-data-file "settings.json")))
+  (format t "recent: ~S~%" (add-recent-document "/tmp/a.txt")))

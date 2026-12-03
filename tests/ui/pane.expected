@@ -1121,3 +1121,30 @@ returned: NIL
 start: "/tmp/a.txt"
 answers: (("/tmp/a.txt") (("/tmp/b.txt")) (NIL))
 read: "hello" NIL
+
+== message box
+
+== the message box
+(:OVERLAY NIL
+ (:DIV (:CLASS "ui-overlay")
+  (:DIALOG (:CLASS "ui-dialog")
+   (:DIV (:CLASS "ui-pane ui-interface" :STYLE "flex:1 1 0;")
+    (:DIV
+     (:STYLE "flex:1 1 0;" :CLASS "ui-pane ui-column-layout ui-dialog-body")
+     (:DIV (:CLASS "ui-pane ui-display-pane") "Save the changes?")
+     (:DIV (:CLASS "ui-pane ui-display-pane ui-message-detail")
+      "They are lost otherwise.")
+     (:DIV (:CLASS "ui-pane ui-row-layout ui-dialog-buttons")
+      (:BUTTON (:CLASS "ui-pane ui-push-button ui-default" :TYPE "button")
+       "Save")
+      (:BUTTON (:CLASS "ui-pane ui-push-button" :TYPE "button") "Discard")
+      (:BUTTON (:CLASS "ui-pane ui-push-button" :TYPE "button") "Cancel")))))))
+chosen: 1
+cancelled: 1
+cancel given: 0
+ok: 0, dialogs left: 0
+not waited: 1
+dialogs: 1
+dialogs after a button: 0
+user data: "user-data/settings.json" "{}"
+recent: NIL
