@@ -4,7 +4,7 @@
 
 **Contents**
 
-- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`drag-files-p`](#drag-files-p), [`event-files`](#event-files), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`end-application`](#end-application), [`interface-displayed`](#interface-displayed), [`display-system-window`](#display-system-window), [`close-system-window`](#close-system-window), [`raise-system-window`](#raise-system-window), [`choose-file-name`](#choose-file-name), [`backend-read-file`](#backend-read-file), [`backend-write-file`](#backend-write-file), [`write-clipboard`](#write-clipboard), [`backend-message-box`](#backend-message-box), [`backend-user-data-file`](#backend-user-data-file), [`backend-add-recent-document`](#backend-add-recent-document), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
+- The backend protocol: [`*backend*`](#xbackendx), [`make-element-node`](#make-element-node), [`make-text-node`](#make-text-node), [`set-node-text`](#set-node-text), [`set-property`](#set-property), [`remove-property`](#remove-property), [`set-listener`](#set-listener), [`insert-node`](#insert-node), [`remove-node`](#remove-node), [`replace-node`](#replace-node), [`node-follows-p`](#node-follows-p), [`request-flush`](#request-flush), [`resolve-container`](#resolve-container), [`event-get`](#event-get), [`event-target-get`](#event-target-get), [`stop-event`](#stop-event), [`node-call`](#node-call), [`node-rect`](#node-rect), [`overlay-container`](#overlay-container), [`set-global-listener`](#set-global-listener), [`set-title`](#set-title), [`reveal-selection`](#reveal-selection), [`event-position`](#event-position), [`native-menus-p`](#native-menus-p), [`display-popup-menu`](#display-popup-menu), [`can-wait-p`](#can-wait-p), [`wait-for`](#wait-for), [`capture-pointer`](#capture-pointer), [`viewport-size`](#viewport-size), [`begin-drag`](#begin-drag), [`drag-files-p`](#drag-files-p), [`event-files`](#event-files), [`install-commands`](#install-commands), [`choose-file`](#choose-file), [`end-application`](#end-application), [`interface-displayed`](#interface-displayed), [`display-system-window`](#display-system-window), [`close-system-window`](#close-system-window), [`raise-system-window`](#raise-system-window), [`choose-file-name`](#choose-file-name), [`backend-read-file`](#backend-read-file), [`backend-write-file`](#backend-write-file), [`write-clipboard`](#write-clipboard), [`backend-message-box`](#backend-message-box), [`backend-user-data-file`](#backend-user-data-file), [`backend-add-recent-document`](#backend-add-recent-document), [`stored-text`](#stored-text), [`store-text`](#store-text), [`desktop-p`](#desktop-p), [`read-clipboard`](#read-clipboard), [`previous-sibling-size`](#previous-sibling-size)
 - Errors: the user chooses a restart: [`choose-restart`](#choose-restart), [`*error-message-function*`](#xerror-message-functionx), [`*paste-function*`](#xpaste-functionx), [`*restart-chooser*`](#xrestart-chooserx), [`*abort-label*`](#xabort-labelx), [`call-with-error-dialog`](#call-with-error-dialog), [`with-error-dialog`](#with-error-dialog)
 - Observers: what runs again when the state it read changes: [`mounted`](#mounted), [`unmounted`](#unmounted), [`flush`](#flush), [`autorun`](#autorun), [`stop`](#stop)
 - Models: classes whose slots are observed: [`model-class`](#model-class), [`model`](#model), [`computed`](#computed), [`computed`](#computed), [`binding`](#binding), [`defmodel`](#defmodel), [`defstate`](#defstate)
@@ -305,6 +305,22 @@ drawing (an `output-pane`) it happened on.
 ```
 
 True if the menus of the commands are shown outside the page.
+
+
+<a id="display-popup-menu"></a>
+### display-popup-menu
+
+*Generic function*
+
+```lisp
+(display-popup-menu backend items x y)
+```
+
+Show a menu of `items` (menu items and `:separator`, as `popup-menu`
+resolves them) at X, Y of the window of `backend`, outside the page (a popup
+window of the system): true if `backend` did.  `nil` (the default): `popup-menu`
+shows the menu in the page.  The function of the chosen item is called
+inside `with-error-dialog`.
 
 
 <a id="can-wait-p"></a>

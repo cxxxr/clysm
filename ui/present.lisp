@@ -169,16 +169,17 @@ its own, shown while the pointer is on it."
   "Show a menu of ITEMS at the position X, Y of the window.  An item is a
 menu item (MAKE-MENU-ITEM label function &key enabled key), the name of a
 command, a list (command argument...) or :SEPARATOR."
-  (ensure-overlay)
-  (setf *popup-backend* *backend*
-        *popup*
-        (list* (round x) (round y)
-               (mapcar (lambda (item)
+  (let ((items (mapcar (lambda (item)
                          (cond ((menu-item-p item) item)
                                ((eq item :separator) item)
                                ((consp item) (apply #'command-menu-item (find-command (car item)) (cdr item)))
                                (t (command-menu-item (find-command item)))))
-                       items))))
+                       items)))
+    ;; (a backend may show it outside the page: a popup window of the system)
+    (unless (display-popup-menu *backend* items (round x) (round y))
+      (ensure-overlay)
+      (setf *popup-backend* *backend*
+            *popup* (list* (round x) (round y) items)))))
 
 ;;; ------------------------------------------------------------------
 ;;; Presentation types

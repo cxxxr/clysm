@@ -124,6 +124,7 @@ Every symbol exported by the package `UI`, with what it is and where it is docum
 | [`display-message`](dialogs.md#display-message) | Function | [Dialogs, files and the clipboard](dialogs.md) |
 | [`display-pane`](panes.md#display-pane) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`display-pane-text`](panes.md#display-pane) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
+| [`display-popup-menu`](core.md#display-popup-menu) | Generic function | [Markup, components and state](core.md) |
 | [`display-system-window`](core.md#display-system-window) | Generic function | [Markup, components and state](core.md) |
 | [`docking-layout`](panes.md#docking-layout) | Model class | [Panes, layouts, menus and interfaces](panes.md) |
 | [`docking-layout-orientation`](panes.md#docking-layout) | Accessor | [Panes, layouts, menus and interfaces](panes.md) |
