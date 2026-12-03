@@ -39,13 +39,14 @@ run_category() {
     base=$(wc -c < "$log")
     timeout "$TIMEOUT" $RUN tests/ansi/driver.lisp "$cat" "$start" >> "$log" 2>&1 &
     pid=$!
-    # watchdog: kill the run when the log stops growing (a hung test)
+    # watchdog: kill the run when the log stops growing (a hung test) for
+    # STALL seconds (IDLE counts half seconds)
     size=-1; idle=0
     while kill -0 $pid 2>/dev/null; do
       sleep 0.5
       new=$(wc -c < "$log")
-      if [ "$new" = "$size" ]; then idle=$((idle + 2)); else idle=0; size=$new; fi
-      if [ $idle -ge $STALL ] && tail -c +$((base + 1)) "$log" | grep -aq "^@@TOTAL"; then
+      if [ "$new" = "$size" ]; then idle=$((idle + 1)); else idle=0; size=$new; fi
+      if [ $idle -ge $((STALL * 2)) ] && tail -c +$((base + 1)) "$log" | grep -aq "^@@TOTAL"; then
         kill $pid 2>/dev/null; break
       fi
     done
