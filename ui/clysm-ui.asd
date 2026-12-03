@@ -6,7 +6,7 @@
 ;;;;   clysm-ui/dom       + the backend for the browser's DOM (WebAssembly only)
 ;;;;   clysm-ui/desktop   + the desktop application (Electron)
 ;;;;
-;;;; A backend of another program (Clairn's ui-backend) depends on clysm-ui:
+;;;; A backend of another program (Clairn's Stele) depends on clysm-ui:
 ;;;;   clysm build --system clysm-ui/sexp --eval ...
 ;;;; contrib/asdf-hooks.lisp puts this directory in ASDF's registry.
 
