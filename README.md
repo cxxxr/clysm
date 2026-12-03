@@ -193,43 +193,13 @@ The design follows `Wasm向けLispコンパイラ開発仕様.pdf`;
 
 ## GUI
 
-`ui/` is a GUI framework modelled on CAPI and CLIM: interfaces, panes and
-layouts, commands, presentations, menus, dialogs and drawing. The screen is
-updated when the slots of model objects are set.
-
-```lisp
-(ui:define-interface greeter ()
-  ((count :initform 0 :accessor greeter-count))
-  (:panes
-   (name-input ui:text-input-pane :placeholder "Your name")
-   (greet ui:push-button :text "Greet"
-          :callback (lambda (data interface) (incf (greeter-count interface))))
-   (message ui:title-pane
-            :text (ui:computed (format nil "Hello, ~A! (~D)"
-                                       (ui:text-input-pane-text name-input)
-                                       (greeter-count ui:interface)))))
-  (:layouts
-   (main ui:column-layout '(top message))
-   (top ui:row-layout '(name-input greet))))
-
-(ui:display (make-instance 'greeter))
-```
-
-`examples/todo/` and `examples/contacts/` build for the browser (`build.sh`)
-and for Electron (`build-desktop.sh`). With `--dev` the application has a
-REPL in its window. The manual is [docs/ui/README.md](docs/ui/README.md).
-
-`ui/editor/` is a code editor written in Lisp, a pane of the framework:
-highlighting, Lisp indentation, undo, the selection, input methods and Emacs
-keys, without a JavaScript editor (`examples/editor/`,
-[ui/editor/README.md](ui/editor/README.md)).
-
-`examples/ide/` is an IDE for Common Lisp made with them, in a browser and
-in Electron: files and tabs, evaluation compiled to WebAssembly in a
-world (the IDE's image in a Web Worker, which can be killed and started
-again), a REPL, a debugger with restarts, interrupts of endless
-computations, an inspector, completion, argument lists and going to
-definitions ([examples/ide/README.md](examples/ide/README.md)).
+The GUI framework that was `ui/` here (modelled on CAPI and CLIM, with its
+browser and Electron backends, the code editor `ui/editor/`, the examples
+todo, contacts, editor and ide, and the manual `docs/ui/`) moved to
+[Clairn](https://github.com/cxxxr/clairn) as **Stele**: the ASDF system
+`stele` and the package `STELE/UI` (it was `UI`), in Clairn's `stele/ui/`,
+with the manual in `docs/stele/`. There it also runs on SBCL, and Clairn
+draws it as native desktop applications built with `--target native`.
 
 ## Lem
 
@@ -411,15 +381,13 @@ system one even while it is edited, and `asdf::*clysm-system-fasl-modes*`
 | `src/` | the compiler |
 | `runtime/` | the Common Lisp library, compiled by Clysm |
 | `lib/` | the toplevels of the REPL images (Node.js, the browser) |
-| `ui/` | the GUI framework |
 | `host/` | the Node.js and browser hosts |
 | `contrib/` | portability libraries, patches for Quicklisp systems, Lem, worlds |
-| `examples/` | applications written with the GUI framework |
 | `tests/`, `bench/` | tests and benchmarks |
 | `tools/` | scripts that build, test, measure and profile |
 | `third_party/` | ASDF, the ANSI test suite (a submodule) |
 | `data/` | the names of the Unicode characters |
-| `docs/` | the implementation, the design, the GUI manual |
+| `docs/` | the implementation, the design |
 
 ## Tests
 
@@ -438,7 +406,6 @@ $ make test-swank    # the SWANK server and a client
 $ make test-mcclim   # McCLIM on a virtual X server
 $ make test-quicklisp   # installs Quicklisp from scratch (downloads) and loads libraries
 $ make test-downstream  # the programs of tests/downstream/projects.txt, with this Clysm
-$ make test-ui       # the GUI framework and the examples of its guide
 ```
 
 `test-system`, `test-threads`, `test-swank` and `test-mcclim` take their

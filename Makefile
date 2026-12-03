@@ -1,5 +1,5 @@
 # Clysm — Common Lisp on WebAssembly GC
-.PHONY: all test test-native test-all test-link test-fasl-images test-lib test-static test-system test-downstream npm test-ui test-asdf test-quicklisp test-mcclim test-swank test-threads repl selfhost fixpoint web site ansi clean
+.PHONY: all test test-native test-all test-link test-fasl-images test-lib test-static test-system test-downstream npm test-asdf test-quicklisp test-mcclim test-swank test-threads repl selfhost fixpoint web site ansi clean
 
 all: build/clysm-native.wasm
 
@@ -44,8 +44,6 @@ test-threads:
 test-swank:
 	tests/swank/run.sh
 
-test-ui:
-	tools/test-ui.sh
 
 # host/link.mjs: a heap image's modules linked into one (as cxxxr/lem's build does)
 test-link:
