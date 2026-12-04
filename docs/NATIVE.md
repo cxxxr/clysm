@@ -38,6 +38,27 @@ program does again when it starts: it runs its toplevel forms itself.
 for each GB of available memory), and `-k` to keep the C files (in
 `app.c/`).  `CC` and `CFLAGS` are used as usual.
 
+On Linux, the object files of the C are kept in a cache
+(`CLYSM_NATIVE_CACHE`, by default `~/.cache/clysm/native`; `off` for none),
+by the hash of their text, and a build compiles only the files that are not
+there.  For that, the translator writes the functions into parts that do not
+depend on the numbers of the functions and the globals (which a small change
+of the program moves): a part names what it uses by numbers of its own, and
+`aliases.ld`, given to the linker, says what each name is (see "Parts that
+do not depend on the numbers" in `native/wasm-c.lisp`).  The code is the same
+as with the numbers.  The parts are cut where the hashes of their functions
+say, so that a changed function changes its own part only.  After a change of
+a function of a program built with Clairn (50 MB of wasm), all but a few of
+its 100 parts come from the cache, and the build takes about a minute: the
+Wasm (26 s), its translation (19 s), the globals' files (19 s, not cached:
+they are by number) and the link (5 s); without the cache, 7 minutes on 8
+jobs.  The files not used for `CLYSM_NATIVE_CACHE_DAYS` (14) days are
+removed.  (Apple's linker does not read such a script: on macOS every file
+is compiled each time.)  A program whose systems were compiled again (the
+first build after a change of Clysm or of a system) is not always the same
+module as the next one of the same sources, and some parts are compiled
+again then.
+
 ## Why the translator reads the .wasm file
 
 The first idea was to take the symbolic WasmGC instructions that the code

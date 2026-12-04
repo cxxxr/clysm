@@ -174,6 +174,16 @@ scanned again: each of the tails of a long list was, Θ(N²))."
   (or (and *short-list-tails* (consp obj) (gethash obj *short-list-tails*))
       (not (long-constant-p obj))))
 
+(defun code-tree-hash (x)
+  "A hash of the whole tree X (code: lists of symbols, numbers and lists), in 28 bits."
+  (let ((h 7))
+    (labels ((walk (x)
+               (loop (cond ((consp x) (walk (car x)) (setq x (cdr x)))
+                           (t (setq h (logand (logxor (* (logand h #x3FFFFF) 33) (sxhash x)) #xFFFFFFF))
+                              (return))))))
+      (walk x))
+    h))
+
 (defun const-global-1 (obj)
   ;; (a string: the same object is one constant wherever it is referred to
   ;; from, *CONST-TABLE*; one equal to it of the same scope is that one too)
@@ -222,11 +232,19 @@ scanned again: each of the tails of a long list was, Θ(N²))."
                (not (eq *const-scope* :runtime))
                (not (and *static-cell-conses* (gethash obj *static-cell-conses*)))
                *fs* (lam-p (fstate-lam *fs*)) (lam-program-p (fstate-lam *fs*)))
-      (let* ((key (list :cons *const-scope* (const-init-code (car obj)) (const-init-code (cdr obj))))
+      (let* ((car-code (const-init-code (car obj)))
+             (cdr-code (const-init-code (cdr obj)))
+             ;; (the hashes of the codes first: an EQUAL table hashes the
+             ;; first 4 elements of a list, each to a depth of 3, and the
+             ;; codes differ in the number of a global deeper than that,
+             ;; ((:global.get (:rconst 123))): every key had the same hash,
+             ;; and a program of many constant lists took minutes)
+             (key (list (code-tree-hash car-code) (code-tree-hash cdr-code) :cons *const-scope*
+                        car-code cdr-code))
              (same (gethash key *const-string-table*)))
         (if same
             (return-from const-global-1 (setf (gethash obj table) same))
-            (let ((name (new-const-global `(,@(third key) ,@(fourth key) (:struct.new :cons)))))
+            (let ((name (new-const-global `(,@car-code ,@cdr-code (:struct.new :cons)))))
               (setf (gethash key *const-string-table*) name)
               (return-from const-global-1 (setf (gethash obj table) name))))))
     (or (gethash obj-key table)

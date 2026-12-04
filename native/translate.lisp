@@ -2,6 +2,7 @@
 ;;;; translates a module to C (native/wasm-c.lisp) in OUTDIR, in files of
 ;;;; about PART-BYTES characters (CLYSM_NATIVE_PART_BYTES); without
 ;;;; arguments, only compiles the translator
+(require :sb-md5)
 (defpackage :clysm-native-build (:use :cl))
 (in-package :clysm-native-build)
 (let* ((here (make-pathname :name nil :type nil :defaults *load-truename*))
@@ -26,5 +27,8 @@
                :part-bytes (let ((n (or (third args) (sb-ext:posix-getenv "CLYSM_NATIVE_PART_BYTES"))))
                              (if (and n (plusp (length n)))
                                  (parse-integer n)
-                                 (symbol-value (find-symbol "*PART-BYTES*" :clysm-native)))))
+                                 (symbol-value (find-symbol "*PART-BYTES*" :clysm-native))))
+               ;; CLYSM_NATIVE_STABLE=1: parts that do not depend on the
+               ;; numbers, and aliases.ld (native/wasm-c.lisp, write-stable-parts)
+               :stable (equal (sb-ext:posix-getenv "CLYSM_NATIVE_STABLE") "1"))
     (error (e) (format *error-output* "~&native translation failed: ~A~%" e) (sb-ext:exit :code 1))))

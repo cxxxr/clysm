@@ -37,6 +37,10 @@
 (defvar *layouts*)     ; type index -> list of offsets of the fields (structs), or the element size (arrays)
 (defvar *struct-sizes*)
 (defvar *global-exprs*) ; global index -> C lvalue
+(defvar *stable* nil
+  "True: the functions are written into parts that do not depend on the
+numbers of the functions and the globals (write-stable-parts), for the
+cache of native/build.sh")
 
 ;;; ------------------------------------------------------------
 ;;; Types
@@ -178,6 +182,11 @@ without counting it again (a long constant is thousands of values deep).")
 (defun local-name (i) (format nil "l~D" i))
 
 (defun mr-type (type-index) (format nil "MR~D" type-index))
+
+(defun mr-typedef (type-index name)
+  (format nil "typedef struct { ~{~A v~D; ~}} ~A;"
+          (loop for r in (wtype-results (mtype type-index)) for k from 0 collect (ctype (vclass r)) collect k)
+          name))
 
 ;;; ------------------------------------------------------------
 ;;; Branches
@@ -988,8 +997,17 @@ address of that function."
               (cond (slot (format nil "rt_local_roots[~D]" slot))
                     ((eq (vclass (first (aref gs i))) :r)
                      (prog1 (format nil "rt_gr[~D]" nref) (incf nref)))
-                    (t (format nil "g~D" i))))))
+                    (t (scalar-global-name i))))))
     (values v nref)))
+
+(defun scalar-global-name (i)
+  "The C variable of the global I (not a reference).  With *STABLE*, those of
+each thread (*TLS-NUMBERS*) are named after their exports: a part names
+them, and a thread-local variable cannot be an alias (aliases.ld)."
+  (if (and *stable* (member i *tls-numbers*))
+      (format nil "gt_~A" (c-ident (first (find-if (lambda (e) (and (= (second e) 3) (= (third e) i)))
+                                                   (wmod-exports *m*)))))
+      (format nil "g~D" i)))
 
 (defun export-index (name kind)
   (third (find-if (lambda (e) (and (string= (first e) name) (= (second e) kind))) (wmod-exports *m*))))
@@ -1011,7 +1029,14 @@ init.c, globals-K.c, part-K.c and cold-K.c."
         (ensure-directories-exist dir)
         (loop for i from (wmod-nimported-funcs m) below (length (wmod-funcs m))
               when (inline-candidate-p i) do (setf (gethash i *inline-funcs*) t))
-        (with-open-file (*out* (merge-pathnames "module.h" dir) :direction :output :if-exists :supersede)
+        ;; (with *STABLE*, the header of everything is index.h, which init.c
+        ;; and the globals' files include, and module.h has only what does
+        ;; not depend on the numbers: write-stable-parts)
+        (when *stable*
+          (with-open-file (*out* (merge-pathnames "module.h" dir) :direction :output :if-exists :supersede)
+            (write-stable-header)))
+        (with-open-file (*out* (merge-pathnames (if *stable* "index.h" "module.h") dir)
+                               :direction :output :if-exists :supersede)
           (write-header nref)
           ;; the inline copies of the small functions
           (let ((is (sort (loop for i being the hash-keys of *inline-funcs* collect i) #'<))
@@ -1020,18 +1045,25 @@ init.c, globals-K.c, part-K.c and cold-K.c."
             (dolist (i is) (emit-function i))))
         (with-open-file (*out* (merge-pathnames "init.c" dir) :direction :output :if-exists :supersede)
           (write-init nref))
-        (let ((globals (make-c-files dir "globals" *part-bytes*))
-              (parts (make-c-files dir "part" *part-bytes*))
-              (cold (make-c-files dir "cold" *cold-file-bytes*)))
-          (unwind-protect
-               (progn
-                 (write-globals globals cold)
-                 (loop for i from (wmod-nimported-funcs m) below (length (wmod-funcs m))
-                       do (let ((code (with-output-to-string (*out*) (emit-function i))))
-                            (c-files-write (if (cold-code-p code) cold parts) code))))
-            (c-files-close globals)
-            (c-files-close parts)
-            (c-files-close cold)))))))
+        (if *stable*
+            (let ((globals (make-c-files dir "globals" *part-bytes* "index.h"))
+                  (cold (make-c-files dir "globals-cold" *cold-file-bytes* "index.h")))
+              (unwind-protect (write-globals globals cold)
+                (c-files-close globals)
+                (c-files-close cold))
+              (write-stable-parts dir))
+            (let ((globals (make-c-files dir "globals" *part-bytes*))
+                  (parts (make-c-files dir "part" *part-bytes*))
+                  (cold (make-c-files dir "cold" *cold-file-bytes*)))
+              (unwind-protect
+                   (progn
+                     (write-globals globals cold)
+                     (loop for i from (wmod-nimported-funcs m) below (length (wmod-funcs m))
+                           do (let ((code (with-output-to-string (*out*) (emit-function i))))
+                                (c-files-write (if (cold-code-p code) cold parts) code))))
+                (c-files-close globals)
+                (c-files-close parts)
+                (c-files-close cold))))))))
 
 ;;; The C files of the functions.  A C compiler takes time and memory that
 ;;; grow with the size of a file, and the files are compiled in parallel:
@@ -1054,8 +1086,8 @@ init.c, globals-K.c, part-K.c and cold-K.c."
        (not (search ":; rt_safepoint();" code))   ; the head of a loop (emit-block)
        (not (search *musttail* code))))
 
-(defstruct (c-files (:constructor make-c-files (dir prefix limit)))
-  dir prefix limit (stream nil) (size 0) (count 0))
+(defstruct (c-files (:constructor make-c-files (dir prefix limit &optional (header "module.h"))))
+  dir prefix limit header (stream nil) (size 0) (count 0))
 
 (defun c-files-close (files)
   (when (c-files-stream files)
@@ -1075,7 +1107,7 @@ current one would be larger than its limit."
                 :direction :output :if-exists :supersede)
           (c-files-size files) 0)
     (incf (c-files-count files))
-    (write-line "#include \"module.h\"" (c-files-stream files)))
+    (format (c-files-stream files) "#include \"~A\"~%" (c-files-header files)))
   (write-string code (c-files-stream files))
   (incf (c-files-size files) (length code)))
 
@@ -1085,12 +1117,11 @@ current one would be larger than its limit."
   ;; the result structs of the functions of several results
   (loop for ty across (wmod-types *m*) for i from 0
         when (and (eq (wtype-kind ty) :func) (> (length (wtype-results ty)) 1))
-          do (emit "typedef struct { ~{~A v~D; ~}} ~A;"
-                   (loop for r in (wtype-results ty) for k from 0 collect (ctype (vclass r)) collect k)
-                   (mr-type i)))
+          do (emit "~A" (mr-typedef i (mr-type i))))
   (loop for g across (wmod-globals *m*) for i from 0
         unless (eq (vclass (first g)) :r)
-          do (emit "extern ~:[~;_Thread_local ~]~A g~D;" (member i *tls-numbers*) (ctype (vclass (first g))) i))
+          do (emit "extern ~:[~;_Thread_local ~]~A ~A;" (member i *tls-numbers*) (ctype (vclass (first g)))
+                   (scalar-global-name i)))
   (emit "#define RT_STR1(x) #x")
   (emit "#define RT_STR(x) RT_STR1(x)")
   (emit "#define RT_ASM_PREFIX RT_STR(__USER_LABEL_PREFIX__)")
@@ -1178,12 +1209,13 @@ where no block is open (outside braces and strings)."
     (or (nreverse pieces) (list code))))
 
 (defun write-init (nref)
-  (emit "#include \"module.h\"")
+  (emit "#include \"~:[module~;index~].h\"" *stable*)
   (emit "R rt_gr[~D];" (max nref 1))
   (emit "const u32 rt_nref_globals = ~D;" nref)
   (loop for g across (wmod-globals *m*) for i from 0
         unless (eq (vclass (first g)) :r)
-          do (emit "~:[~;_Thread_local ~]~A g~D;" (member i *tls-numbers*) (ctype (vclass (first g))) i))
+          do (emit "~:[~;_Thread_local ~]~A ~A;" (member i *tls-numbers*) (ctype (vclass (first g)))
+                   (scalar-global-name i)))
   (emit "void rt_worker_globals(void) {")
   (when *symbol-type*
     (let* ((dyn (third (first (aref (wmod-globals *m*) (export-index "dyn" 3)))))
@@ -1286,6 +1318,275 @@ where no block is open (outside braces and strings)."
     (when main (emit "~A();" (func-c-name main)))
     (emit "}")))
 
-(defun translate-file (wasm dir &key (part-bytes *part-bytes*))
-  (let ((*part-bytes* part-bytes))
+(defun translate-file (wasm dir &key (part-bytes *part-bytes*) stable)
+  (let ((*part-bytes* part-bytes) (*stable* stable))
     (write-c-module (read-module-file wasm) (pathname dir))))
+
+;;; ------------------------------------------------------------
+;;; Parts that do not depend on the numbers (*STABLE*)
+;;; ------------------------------------------------------------
+;;;
+;;; A small change of a program (a function of the application) moves the
+;;; numbers of most functions and globals, so that every part-K.c would
+;;; change, and native/build.sh would compile all of them again.  With
+;;; *STABLE*, a part names what it uses by numbers of its own: its functions
+;;; and those it calls are pXXX_fK, the globals pXXX_gK, the elements of
+;;; rt_gr pXXX_rK, the result structs MRLK, the inline copies inlK, where
+;;; XXX is the hash of its text.  Its text is then that of its functions
+;;; alone, and the same after a change elsewhere, and native/build.sh takes
+;;; its object file from the cache.  aliases.ld, given to the linker, says
+;;; what each name is (pXXX_f3 = pYYY_f0, w123 = pYYY_f0, pXXX_r5 = rt_gr +
+;;; 800...): the code is the same as with the numbers, no indirection.
+;;; module.h has only what does not depend on the numbers (the runtime's
+;;; header, the imports); index.h, the header of everything, is for init.c
+;;; and the globals' files (globals-K.c, globals-cold-K.c), which are not
+;;; cached.  The functions are put into parts where their contents say
+;;; (CHUNKER-ADD), so that the parts after a changed function are cut as
+;;; before.  (GNU ld and LLD read such a script; native/build.sh uses this
+;;; on Linux only.)
+
+(defvar *module-mr-types* nil
+  "The type indices whose result struct (MRn) is in module.h: those of the imports")
+
+(defun write-stable-header ()
+  (emit "#include \"clysm-rt.h\"")
+  (setf *module-mr-types*
+        (loop for i below (wmod-nimported-funcs *m*)
+              for ti = (wfunc-type-index (mfunc i))
+              when (> (length (wtype-results (mtype ti))) 1) collect ti))
+  (dolist (ti (remove-duplicates *module-mr-types*))
+    (emit "~A" (mr-typedef ti (mr-type ti))))
+  (dolist (i *tls-numbers*)
+    (when i
+      (emit "extern _Thread_local ~A ~A;" (ctype (vclass (first (aref (wmod-globals *m*) i))))
+            (scalar-global-name i))))
+  (emit "#define RT_STR1(x) #x")
+  (emit "#define RT_STR(x) RT_STR1(x)")
+  (emit "#define RT_ASM_PREFIX RT_STR(__USER_LABEL_PREFIX__)")
+  (loop for i below (wmod-nimported-funcs *m*)
+        for f = (mfunc i)
+        do (if (c-import-p f)
+               (emit-c-import f)
+               (emit "~A;" (function-prototype i)))))
+
+;;; The references in the C of a function: wN (a function), wN_i (its
+;;; inline copy), gN (a global), rt_gr[N] (a global reference), MRN (a
+;;; result struct)
+
+(defun ident-char-p (c) (or (alphanumericp c) (char= c #\_)))
+
+(defun digits-end (code p)
+  (loop while (and (< p (length code)) (digit-char-p (char code p))) do (incf p))
+  p)
+
+(defun ref-at (code p)
+  "The kind, the number and the end of the reference at P in CODE, or NIL."
+  (let ((len (length code)))
+    (flet ((num (s e) (parse-integer code :start s :end e))
+           (boundary (e) (or (= e len) (not (ident-char-p (char code e))))))
+      (case (char code p)
+        (#\w (let ((e (digits-end code (1+ p))))
+               (when (> e (1+ p))
+                 (cond ((and (<= (+ e 2) len) (string= "_i" code :start2 e :end2 (+ e 2)) (boundary (+ e 2)))
+                        (values :inline (num (1+ p) e) (+ e 2)))
+                       ((boundary e) (values :func (num (1+ p) e) e))))))
+        (#\g (let ((e (digits-end code (1+ p))))
+               (when (and (> e (1+ p)) (boundary e))
+                 (values :global (num (1+ p) e) e))))
+        (#\M (when (and (< (1+ p) len) (char= (char code (1+ p)) #\R))
+               (let ((e (digits-end code (+ p 2))))
+                 (when (and (> e (+ p 2)) (boundary e))
+                   (values :mr (num (+ p 2) e) e)))))
+        (#\r (when (and (<= (+ p 6) len) (string= "rt_gr[" code :start2 p :end2 (+ p 6)))
+               (let ((e (digits-end code (+ p 6))))
+                 (when (and (> e (+ p 6)) (< e len) (char= (char code e) #\]))
+                   (values :ref (num (+ p 6) e) (1+ e))))))))))
+
+(defun scan-refs (code fn)
+  "Calls FN with the kind, the number, the start and the end of each
+reference in CODE, in order."
+  (let ((len (length code)) (p 0))
+    (loop while (< p len)
+          do (let ((c (char code p)))
+               (if (and (member c '(#\w #\g #\M #\r))
+                        (or (= p 0) (not (ident-char-p (char code (1- p))))))
+                   (multiple-value-bind (kind n end) (ref-at code p)
+                     (cond (kind (funcall fn kind n p end) (setf p end))
+                           (t (incf p))))
+                   (incf p))))))
+
+(defun normalized-hash (code)
+  "A hash of CODE without the numbers of its references."
+  (let ((h 0) (start 0))
+    (flet ((mix (s e) (setf h (logand (+ (* h 31) (sxhash (subseq code s e))) most-positive-fixnum))))
+      (scan-refs code (lambda (kind n s e)
+                        (declare (ignore n e))
+                        (mix start s)
+                        (setf h (logand (+ (* h 31) (sxhash kind)) most-positive-fixnum))
+                        (setf start e)))
+      (mix start (length code)))
+    h))
+
+(defun without-first-line (code)
+  "CODE without its first line (the comment with the function's name, whose
+numbers change)."
+  (subseq code (1+ (position #\Newline code))))
+
+;;; The parts: functions are added in order; a part ends after a function
+;;; whose hash says so (about once every TARGET characters), or when it is
+;;; three times as large, never before a quarter of it
+
+(defstruct (chunker (:constructor make-chunker (kind target)))
+  kind target (items nil) (size 0) (count 0))
+
+(defun chunker-add (ch i code parts)
+  (push (cons i code) (chunker-items ch))
+  (incf (chunker-size ch) (length code))
+  (let ((target (chunker-target ch)) (size (chunker-size ch)))
+    (when (and (>= size (floor target 4))
+               (or (>= size (* 3 target))
+                   (< (mod (normalized-hash code) 1000000)
+                      (floor (* 1000000 (length code)) target))))
+      (chunker-flush ch parts))))
+
+(defun chunker-flush (ch parts)
+  (when (chunker-items ch)
+    (funcall parts (chunker-kind ch) (chunker-count ch) (reverse (chunker-items ch)))
+    (incf (chunker-count ch))
+    (setf (chunker-items ch) nil (chunker-size ch) 0)))
+
+(defun write-stable-parts (dir)
+  (let ((defs (make-hash-table))        ; function -> the name of its definition
+        (aliases nil)                   ; (name kind number), of every part
+        (seen (make-hash-table :test 'equal))
+        (inline-texts (make-hash-table))
+        (names nil))
+    (labels ((inline-text (i)
+               (or (gethash i inline-texts)
+                   (setf (gethash i inline-texts)
+                         (let ((*inline-copy* t))
+                           (without-first-line (with-output-to-string (*out*) (emit-function i)))))))
+             (part (kind k items)
+               (multiple-value-bind (text locals) (stable-part-text items #'inline-text)
+                 (let* ((salt 0)
+                        (hash (loop (let ((h (part-hash text)))
+                                      (unless (gethash h seen) (return h))
+                                      (setf text (format nil "~A/* ~D */~%" text (incf salt))))))
+                        (prefix (format nil "p~A" hash)))
+                   (setf (gethash hash seen) t)
+                   (with-open-file (out (merge-pathnames (format nil "~A-~D.c" kind k) dir)
+                                        :direction :output :if-exists :supersede)
+                     (write-string (replace-all text "@P@" prefix) out))
+                   (loop for (i) in items
+                         do (setf (gethash i defs) (format nil "~A_f~D" prefix (gethash (cons :func i) locals))))
+                   (maphash (lambda (key k)
+                              (destructuring-bind (kind . n) key
+                                (when (and (member kind '(:func :global :ref))
+                                           (not (and (eq kind :func) (find n items :key #'car))))
+                                  (push (list (format nil "~A_~(~A~)~D" prefix
+                                                      (ecase kind (:func "f") (:global "g") (:ref "r")) k)
+                                              kind n)
+                                        aliases))))
+                            locals)))))
+      (let ((normal (make-chunker "part" *part-bytes*))
+            (cold (make-chunker "cold" *cold-file-bytes*)))
+        (loop for i from (wmod-nimported-funcs *m*) below (length (wmod-funcs *m*))
+              do (let ((code (with-output-to-string (*out*) (emit-function i))))
+                   (push (cons i (subseq code 0 (position #\Newline code))) names)
+                   (setf code (without-first-line code))
+                   (chunker-add (if (cold-code-p code) cold normal) i code #'part)))
+        (chunker-flush normal #'part)
+        (chunker-flush cold #'part)))
+    (with-open-file (out (merge-pathnames "aliases.ld" dir) :direction :output :if-exists :supersede)
+      (format out "/* what the names of the parts are (native/wasm-c.lisp, write-stable-parts) */~%")
+      (loop for i from (wmod-nimported-funcs *m*) below (length (wmod-funcs *m*))
+            do (format out "w~D = ~A;~%" i (gethash i defs)))
+      (loop for (name kind n) in (nreverse aliases)
+            do (ecase kind
+                 (:func (format out "~A = ~A;~%" name (gethash n defs)))
+                 (:global (format out "~A = ~A;~%" name (scalar-global-name n)))
+                 (:ref (format out "~A = rt_gr + ~D;~%" name (* 8 n))))))
+    (with-open-file (out (merge-pathnames "names.txt" dir) :direction :output :if-exists :supersede)
+      (loop for (i . comment) in (nreverse names)
+            do (format out "w~D ~A ~A~%" i (gethash i defs) comment)))))
+
+(defun part-hash (text)
+  (let ((d (sb-md5:md5sum-string text :external-format :utf-8)))
+    (format nil "~(~{~2,'0x~}~)" (coerce (subseq d 0 8) 'list))))
+
+(defun replace-all (text old new)
+  (with-output-to-string (out)
+    (loop with start = 0
+          for p = (search old text :start2 start)
+          do (write-string text out :start start :end (or p (length text)))
+             (if p
+                 (progn (write-string new out) (setf start (+ p (length old))))
+                 (return)))))
+
+(defun stable-part-text (items inline-text)
+  "The text of the part of the functions ITEMS ((index . code)...), with @P@
+for its prefix, and the table of its local numbers ((kind . number) ->
+local number)."
+  (let ((locals (make-hash-table :test 'equal))
+        (counts (make-hash-table))
+        (inlines nil) (pending nil))
+    (labels ((local (kind n)
+               (let ((key (cons kind n)))
+                 (or (gethash key locals)
+                     (progn
+                       (when (eq kind :inline) (push n pending) (push n inlines))
+                       (setf (gethash key locals)
+                             (prog1 (gethash kind counts 0) (incf (gethash kind counts 0))))))))
+             (register (code)
+               (scan-refs code (lambda (kind n s e) (declare (ignore s e))
+                                 (unless (and (eq kind :mr) (member n *module-mr-types*))
+                                   (local kind n)))))
+             (rename (code out)
+               (let ((start 0))
+                 (scan-refs code
+                            (lambda (kind n s e)
+                              (write-string code out :start start :end s)
+                              (setf start e)
+                              (if (and (eq kind :mr) (member n *module-mr-types*))
+                                  (write-string code out :start s :end e)
+                                  (let ((k (gethash (cons kind n) locals)))
+                                    (ecase kind
+                                      (:func (format out "@P@_f~D" k))
+                                      (:inline (format out "inl~D" k))
+                                      (:global (format out "@P@_g~D" k))
+                                      (:ref (format out "@P@_r~D" k))
+                                      (:mr (format out "MRL~D" k)))))))
+                 (write-string code out :start start))))
+      (loop for (i) in items do (local :func i))
+      (loop for (nil . code) in items do (register code))
+      (loop while pending do (register (funcall inline-text (pop pending))))
+      (setf inlines (nreverse inlines))
+      ;; the prototypes: the functions' own, and those of the inline copies
+      (let* ((funcs (sort (loop for key being the hash-keys of locals using (hash-value k)
+                                when (eq (car key) :func) collect (cons k (cdr key)))
+                          #'< :key #'car))
+             (protos (loop for (nil . i) in funcs collect (function-prototype i)))
+             (inline-protos (let ((*inline-copy* t)) (mapcar #'function-prototype inlines))))
+        (mapc #'register protos)
+        (mapc #'register inline-protos)
+        (values
+         (with-output-to-string (out)
+           (format out "#include \"module.h\"~%")
+           (let ((mrs nil) (globals nil) (refs nil))
+             (maphash (lambda (key k)
+                        (case (car key)
+                          (:mr (push (cons k (cdr key)) mrs))
+                          (:global (push (cons k (cdr key)) globals))
+                          (:ref (push k refs))))
+                      locals)
+             (loop for (k . ti) in (sort mrs #'< :key #'car)
+                   do (format out "~A~%" (mr-typedef ti (format nil "MRL~D" k))))
+             (loop for (k . n) in (sort globals #'< :key #'car)
+                   do (format out "extern ~A @P@_g~D;~%" (ctype (vclass (first (aref (wmod-globals *m*) n)))) k))
+             (loop for k in (sort refs #'<)
+                   do (format out "extern R @P@_r~D;~%" k)))
+           (dolist (p protos) (rename p out) (format out ";~%"))
+           (dolist (p inline-protos) (rename p out) (format out ";~%"))
+           (dolist (i inlines) (rename (funcall inline-text i) out))
+           (loop for (nil . code) in items do (rename code out)))
+         locals)))))
