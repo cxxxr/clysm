@@ -15,6 +15,23 @@ const api = await import(pathToFileURL(path.join(dir, 'locations.mjs')));
 if (mode === 'override') {
   loader.useLibrary(readFileSync(module), {location: 'file:///explicit/location.wasm'});
   assert.equal(api.location(), 'file:///explicit/location.wasm');
+} else if (mode === 'worker') {
+  // A worker thread loads the library with the module this thread compiled
+  // (JS:LIBRARY-MODULE), posted to it: no file is read there.
+  mkdirSync(path.dirname(second), {recursive: true});
+  copyFileSync(module, second);
+  const shared = api.module();
+  assert.ok(shared instanceof WebAssembly.Module);
+  rmSync(path.dirname(second), {recursive: true, force: true});
+  const {Worker} = await import('node:worker_threads');
+  const {once} = await import('node:events');
+  const worker = new Worker(`const {parentPort, workerData} = require('node:worker_threads');
+globalThis[Symbol.for('clysm.library-modules')] = {locations: {module: workerData.module, location: workerData.location}};
+import(workerData.url).then((api) => parentPort.postMessage({location: api.location(), value: api.value(), starts: api.starts()}));`,
+    {eval: true, workerData: {module: shared, location: api.location(), url: pathToFileURL(path.join(dir, 'locations.mjs')).href}});
+  const [message] = await once(worker, 'message');
+  assert.deepEqual(message, {location: pathToFileURL(second).href, value: 7, starts: 1});
+  await worker.terminate();
 } else if (mode === 'missing') {
   assert.throws(() => api.value(), e => e.code === 'ENOENT' && e.path === first);
 } else {

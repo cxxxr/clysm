@@ -319,8 +319,15 @@ let lib = null;
 let compiled = null;
 let loading = null;
 ${embed ? `const __clysm_defaults = ${embeddedOptions};\n` : outputOptions}
+// The module another thread loaded this library with and posted to this one
+// (JS:LIBRARY-MODULE: { module, location }), unless useLibrary() gave one.
+const __clysm_shared = () => (source == null && globalThis[Symbol.for('clysm.library-modules')]?.[${JSON.stringify(name)}]) || null;
+
 export function library() {
-  lib ??= loadSync(${embed ? 'compiled ?? ' : ''}${embed ? 'source ?? bytesOfBase64(embedded)' : locations.length ? 'source ?? __clysm_module_file()' : 'source'}, { ...__clysm_defaults, ${embed ? '' : '...(compiled ? { compiled } : {}), '}${embeddedDebug ? '...(source ? {} : { debug: __clysm_debug_bytes }), ' : ''}...given, classes${entrypoints.length ? ', modules: { ...entryModules, ...given.modules }, entryContexts' : ''} });
+  if (!lib) {
+    const shared = __clysm_shared();
+    lib = loadSync(shared ? shared.module : ${embed ? 'compiled ?? ' : ''}${embed ? 'source ?? bytesOfBase64(embedded)' : locations.length ? 'source ?? __clysm_module_file()' : 'source'}, { ...__clysm_defaults, ${embed ? '' : '...(compiled && !shared ? { compiled } : {}), '}${embeddedDebug ? '...(source ? {} : { debug: __clysm_debug_bytes }), ' : ''}...(shared ? { location: shared.location ?? null } : {}), ...given, classes${entrypoints.length ? ', modules: { ...entryModules, ...given.modules }, entryContexts' : ''} });
+  }
   return lib;
 }
 
@@ -342,7 +349,7 @@ export function useLibrary(module, options = {}) {
 export function loadLibrary() {
   loading ??= (async () => {
     // (again, should useLibrary() give another module while it compiles)
-    while (!lib) {
+    while (!lib && !__clysm_shared()) {
       const from = source;
       ${embed ? `const bytes = from ?? bytesOfBase64(embedded);
       // (a WebAssembly.Module given, compiled already)
