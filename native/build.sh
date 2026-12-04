@@ -9,6 +9,13 @@
 # it with the runtime (native/rt/) and links the program OUT.  The C files
 # are in OUT.c/ (kept with -k).  CC names the C compiler (cc), CFLAGS more
 # flags.
+# On Linux, the object files of the parts are kept in a cache
+# (CLYSM_NATIVE_CACHE, or ~/.cache/clysm/native; "off": none), by the hash
+# of their text: the translator writes parts that do not depend on the
+# numbers of the functions (CLYSM_NATIVE_STABLE=1, native/wasm-c.lisp), so
+# that after a small change of the program, the next build compiles only
+# the parts that changed.  The files not used for CLYSM_NATIVE_CACHE_DAYS
+# (14) days are removed.
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RT="$ROOT/native/rt"
@@ -55,7 +62,19 @@ done
 if [ -n "$RUNTIME_ONLY" ]; then sbcl --script "$ROOT/native/translate.lisp"; exit; fi
 DIR="$OUT.c"
 rm -rf "$DIR"; mkdir -p "$DIR"
+# the cache (GNU ld and LLD read aliases.ld, the names of the parts; not
+# Apple's linker)
+CACHE=
+if [ "$(uname -s)" = Linux ] && [ "${CLYSM_NATIVE_CACHE:-}" != off ]; then
+  CACHE_ROOT=${CLYSM_NATIVE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/clysm/native}
+  # (a directory for each compiler, flags and header of the runtime)
+  KEY=$( { $CC --version 2>&1; echo "$FLAGS"; cat "$RT"/*.h; } | cksum | cut -d' ' -f1)
+  CACHE=$CACHE_ROOT/$KEY
+  mkdir -p "$CACHE" || CACHE=
+fi
+if [ -n "$CACHE" ]; then export CLYSM_NATIVE_STABLE=1; fi
 sbcl --dynamic-space-size "${CLYSM_TRANSLATE_HEAP_MB:-8192}" --script "$ROOT/native/translate.lisp" "$IN" "$DIR" > "$DIR/translate.log" 2>&1 || { cat "$DIR/translate.log" >&2; exit 1; }
+unset CLYSM_NATIVE_STABLE
 cd "$DIR"
 # the largest files first, so that a large one does not start last; the
 # code that runs once at -O0, where optimizing it takes long and gains
@@ -63,8 +82,31 @@ cd "$DIR"
 # (native/wasm-c.lisp: huge functions without loops).  (For Clairn's tests,
 # the globals take 90 s of CPU at -O0 and 340 s at -O2, and at -O0 the
 # program starts in 6 ms more, of 75.)
-export CC OPT FLAGS RT
-ls -S *.c | xargs -P "$JOBS" -I{} sh -c 'case "$1" in cold-*|globals-*) o=-O0 ;; *) o=$OPT ;; esac; exec $CC $o $FLAGS -I"$RT" -c "$1" -o "$1.o"' sh {}
+# (with the cache: a part's object file is CACHE/HASH-LEVEL.o, HASH that of
+# its text and module.h)
+export CC OPT FLAGS RT CACHE
+[ -z "$CACHE" ] || MODULE_SUM=$(sha256sum < module.h | cut -c1-16)
+export MODULE_SUM
+ls -S *.c | xargs -P "$JOBS" -I{} sh -c '
+  case "$1" in cold-*|globals-*) o=-O0 ;; *) o=$OPT ;; esac
+  c=
+  case "$1" in part-*|cold-*)
+    if [ -n "$CACHE" ]; then
+      c=$CACHE/$(sha256sum < "$1" | cut -c1-32)-$MODULE_SUM$o.o
+      if [ -f "$c" ] && cp "$c" "$1.o" 2>/dev/null; then touch "$c"; echo "$1" >> cached.txt; exit 0; fi
+    fi ;;
+  esac
+  $CC $o $FLAGS -I"$RT" -c "$1" -o "$1.o" || exit 1
+  if [ -n "$c" ]; then cp "$1.o" "$c.tmp$$" && mv "$c.tmp$$" "$c" || rm -f "$c.tmp$$"; fi' sh {}
+if [ -n "$CACHE" ]; then
+  echo "native/build.sh: $(cat cached.txt 2>/dev/null | wc -l | tr -d " ") of $(ls part-*.c cold-*.c | wc -l | tr -d " ") parts from the cache ($CACHE)" >&2
+  find "$CACHE_ROOT" -type f -name "*.o" -mtime +"${CLYSM_NATIVE_CACHE_DAYS:-14}" -exec rm -f {} + 2>/dev/null || true
+fi
 cd - > /dev/null
-$CC -o "$OUT" "$DIR"/*.o "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
+$CC -o "$OUT" "$DIR"/*.o $( [ -f "$DIR/aliases.ld" ] && echo "$DIR/aliases.ld" ) "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
+# (the names of the parts, a tenth of the executable: the functions keep
+# their names wN, names.txt)
+if [ -f "$DIR/aliases.ld" ] && command -v objcopy > /dev/null; then
+  objcopy --wildcard --strip-symbol='p[0-9a-f]*_[fgr][0-9]*' "$OUT"
+fi
 [ -n "$KEEP" ] || rm -rf "$DIR"
