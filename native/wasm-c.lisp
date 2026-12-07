@@ -621,10 +621,10 @@ address of that function."
                (unless op (error "wasm-c: no C operation ~S" what))
                (emit "~A { ~A }" head
                      (case op
-                       (:load (format nil "return ~A;"
-                                      (c-result-conv r (format nil "*(~A *)(uintptr_t)l0" (c-letter-ctype r)))))
-                       (:store (format nil "*(~A *)(uintptr_t)l0 = ~A;" (c-letter-ctype (second params))
-                                       (c-arg-conv (second params) "l1")))
+                       (:load (format nil "~A value; memcpy(&value, (const void *)(uintptr_t)l0, sizeof value); return ~A;"
+                                      (c-letter-ctype r) (c-result-conv r "value")))
+                       (:store (format nil "~A value = ~A; memcpy((void *)(uintptr_t)l0, &value, sizeof value);"
+                                       (c-letter-ctype (second params)) (c-arg-conv (second params) "l1")))
                        (t (format nil "return ~A;" op))))))))))))
 
 (defun c-ident (s)
@@ -1552,13 +1552,17 @@ numbers change)."
         (chunker-flush cold #'part)))
     (with-open-file (out (merge-pathnames "aliases.ld" dir) :direction :output :if-exists :supersede)
       (format out "/* what the names of the parts are (native/wasm-c.lisp, write-stable-parts) */~%")
+      ;; Assignments inside an output section preserve relocations for
+      ;; addresses such as rt_gr + offset in a PIE's static pointer tables.
+      (format out "SECTIONS { .clysm_aliases : {~%")
       (loop for i from (wmod-nimported-funcs *m*) below (length (wmod-funcs *m*))
             do (format out "w~D = ~A;~%" i (gethash i defs)))
       (loop for (name kind n) in (nreverse aliases)
             do (ecase kind
                  (:func (format out "~A = ~A;~%" name (gethash n defs)))
                  (:global (format out "~A = ~A;~%" name (scalar-global-name n)))
-                 (:ref (format out "~A = rt_gr + ~D;~%" name (* 8 n))))))
+                 (:ref (format out "~A = rt_gr + ~D;~%" name (* 8 n)))))
+      (format out "} } INSERT AFTER .bss;~%"))
     (with-open-file (out (merge-pathnames "names.txt" dir) :direction :output :if-exists :supersede)
       (loop for (i . comment) in (nreverse names)
             do (format out "w~D ~A ~A~%" i (gethash i defs) comment)))))

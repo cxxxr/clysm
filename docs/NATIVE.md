@@ -38,6 +38,15 @@ program does again when it starts: it runs its toplevel forms itself.
 for each GB of available memory), and `-k` to keep the C files (in
 `app.c/`).  `CC` and `CFLAGS` are used as usual.
 
+For a program that runs Lisp on one OS thread, build with
+`CLYSM_NATIVE_SINGLE_THREAD=1 bin/clysm build --target native` and
+the usual application arguments. To build from an existing Wasm module,
+use `native/build.sh --single-thread app.wasm app`. The compiler omits
+worker safepoint polls and uses shallow dynamic bindings. Cooperative
+Lisp threads and callbacks on the Lisp thread are supported. Starting
+an additional OS worker reports an error. Use the same setting for
+both stages of a profile-guided build.
+
 On Linux, the object files of the C are kept in a cache
 (`CLYSM_NATIVE_CACHE`, by default `~/.cache/clysm/native`; `off` for none),
 by the hash of their text, and a build compiles only the files that are not

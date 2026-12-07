@@ -1,5 +1,5 @@
 #!/bin/sh
-# native/build.sh [-O LEVEL] [-j JOBS] [-k] [--profile-generate DIR | --profile-use DIR] IN.wasm OUT
+# native/build.sh [-O LEVEL] [-j JOBS] [-k] [--single-thread] [--profile-generate DIR | --profile-use DIR] IN.wasm OUT
 # (LEVEL: CLYSM_NATIVE_OPT, or -O2; a development build can take -O1, which
 # compiles in about half the time.  JOBS: CLYSM_NATIVE_JOBS, or the number
 # of processors, but at most one for each GB of available memory: each cc
@@ -29,6 +29,7 @@ if [ -z "$JOBS" ]; then
   if [ -n "$MEM" ] && [ "$MEM" -lt "$JOBS" ]; then JOBS=$((MEM > 1 ? MEM : 1)); fi
 fi
 RUNTIME_ONLY=
+SINGLE_THREAD=${CLYSM_NATIVE_SINGLE_THREAD:-0}
 PROFILE_MODE=
 PROFILE_DIR=
 while [ $# -gt 0 ]; do
@@ -38,6 +39,7 @@ while [ $# -gt 0 ]; do
     -O*) OPT="$1"; shift ;;
     -j) JOBS="$2"; shift 2 ;;
     -k) KEEP=1; shift ;;
+    --single-thread) SINGLE_THREAD=1; shift ;;
     --profile-generate|--profile-use)
       [ "$#" -ge 2 ] && [ -z "$PROFILE_MODE" ] || { echo "expected a single profile option and directory" >&2; exit 2; }
       PROFILE_MODE=${1#--profile-}
@@ -58,6 +60,7 @@ FLAGS="-pipe -fno-strict-aliasing -fwrapv -w"
 if $CC --version 2>/dev/null | grep -q "Free Software Foundation"; then
   FLAGS="$FLAGS -fno-ipa-icf"
 fi
+if [ "$SINGLE_THREAD" = 1 ]; then CFLAGS="$CFLAGS -DCLYSM_SINGLE_THREAD"; fi
 FLAGS="$FLAGS $CFLAGS"
 # the runtime, compiled once for each compiler and CFLAGS
 RTO="$ROOT/build/native-rt/$(basename "$CC")-$(printf '%s' "$CFLAGS" | cksum | cut -d' ' -f1)"
@@ -127,7 +130,9 @@ fi
 cd - > /dev/null
 PROFILE_LIB=
 [ "$PROFILE_MODE" != generate ] || PROFILE_LIB=-lgcov
-$CC -o "$OUT" "$DIR"/*.o $( [ -f "$DIR/aliases.ld" ] && echo "$DIR/aliases.ld" ) "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" $PROFILE_LIB -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
+set --
+if [ -f "$DIR/aliases.ld" ]; then set -- -Xlinker -T -Xlinker "$DIR/aliases.ld"; fi
+$CC -o "$OUT" "$DIR"/*.o "$@" "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" $PROFILE_LIB -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
 # (the names of the parts, a tenth of the executable: the functions keep
 # their names wN, names.txt)
 if [ -f "$DIR/aliases.ld" ] && command -v objcopy > /dev/null; then

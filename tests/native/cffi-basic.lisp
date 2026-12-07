@@ -24,6 +24,14 @@
     (assert (= 65535 (cffi:mem-ref p :uint16)))
     (setf (cffi:mem-ref p :uint32) (cffi:mem-ref p :uint64))
     (assert (= #xffffffff (cffi:mem-ref p :uint32))))
+  ;; Octet streams can place a full machine word at an odd byte offset.
+  (cffi:with-foreign-object (p :uint8 10)
+    (setf (cffi:mem-ref p :uint8 0) 11
+          (cffi:mem-ref p :uint8 9) 22
+          (cffi:mem-ref p :uint64 1) #xfedcba9876543210)
+    (assert (= (cffi:mem-ref p :uint64 1) #xfedcba9876543210))
+    (assert (= (cffi:mem-ref p :uint8 0) 11))
+    (assert (= (cffi:mem-ref p :uint8 9) 22)))
   (cffi:with-foreign-object (v :int 5)
     (loop for x in '(5 3 9 1 7) for i from 0 do (setf (cffi:mem-aref v :int i) x))
     (cffi:foreign-funcall "qsort" :pointer v :unsigned-long 5 :unsigned-long 4

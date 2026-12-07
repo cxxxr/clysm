@@ -150,6 +150,10 @@ static void *run_worker(void *arg) {
 }
 
 u64 clysm_os_start(R entry) {
+  if (!RT_WORKERS_ENABLED) {
+    errno = ENOTSUP;
+    return 0;
+  }
   Mutator *m = calloc(1, sizeof *m);
   if (!m) return 0;
   rt_heap_lock();

@@ -60,6 +60,11 @@ extern _Thread_local u64 rt_xargs[256];
 #include <setjmp.h>
 #include <stdatomic.h>
 extern _Atomic int rt_parallel, rt_stopping;
+#ifdef CLYSM_SINGLE_THREAD
+#define RT_WORKERS_ENABLED 0
+#else
+#define RT_WORKERS_ENABLED 1
+#endif
 extern _Thread_local void *rt_stack_base;
 extern _Thread_local R rt_local_roots[3]; /* dynstate, multiple values, hash cache */
 void rt_attach_main(void);
@@ -82,7 +87,7 @@ void rt_safepoint_slow(void);
 /* (always_inline: every function entry and loop polls, and GCC does not
  * inline a plain static inline function at -O1) */
 static inline __attribute__((always_inline)) void rt_safepoint(void) {
-  if (RT_UNLIKELY(atomic_load_explicit(&rt_stopping, memory_order_relaxed))) rt_safepoint_slow();
+  if (RT_WORKERS_ENABLED && RT_UNLIKELY(atomic_load_explicit(&rt_stopping, memory_order_relaxed))) rt_safepoint_slow();
 }
 void *rt_callback_enter(void);
 void rt_heap_lock(void);
@@ -146,7 +151,7 @@ extern u8 rt_cls_of[];
 extern const u32 rt_cls_size[];
 R rt_alloc_slow(u32 tid, u64 size);
 static inline R rt_alloc_nz(u32 tid, u64 size) {
-  if (RT_UNLIKELY(rt_parallel)) return rt_alloc_slow(tid, size);
+  if (RT_WORKERS_ENABLED && RT_UNLIKELY(rt_parallel)) return rt_alloc_slow(tid, size);
   if (RT_LIKELY(size <= RT_MAX_SMALL)) {
     /* Small structs have a constant size at the call site. The first
      * fifteen classes are 16, 24, ..., 128 bytes. */
@@ -219,7 +224,7 @@ static inline void rt_wb_range(R o, const void *p, u64 n) {
 #define RT_BSTACK() RT_FLD(R, rt_local_roots[0], 16)
 R rt_special_get_slow(R sym, R *global, R *p);
 static inline __attribute__((always_inline)) R rt_special_get(R sym, R *global) {
-  if (RT_LIKELY(!rt_deep)) return *global;
+  if (!RT_WORKERS_ENABLED || RT_LIKELY(!rt_deep)) return *global;
   R *p = rt_bslot[RT_BOUND_BUCKET(sym)];
   if (RT_LIKELY(p == 0)) return *global;
   if (RT_LIKELY(p[-1] == sym)) return *p;
@@ -231,7 +236,7 @@ static inline __attribute__((always_inline)) void rt_bind(R sym, R value) {
   R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
   u32 n = RT_FLD(u32, dyn, 8);
   /* (no write barrier for the entries: the collector scans them, rt_scan_threads) */
-  if (RT_LIKELY(!rt_deep)) {
+  if (!RT_WORKERS_ENABLED || RT_LIKELY(!rt_deep)) {
     if (RT_UNLIKELY(n == RT_ALEN(stack))) stack = rt_bind_room(dyn, n);
     R *e = &RT_AELT(R, stack, n), *field = &RT_FLD(R, sym, RT_SYM_VALUE);
     e[0] = sym;
@@ -253,7 +258,7 @@ static inline __attribute__((always_inline)) void rt_unbind(u32 depth) {
   R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
   u32 top = RT_FLD(u32, dyn, 8);
   if (RT_UNLIKELY(depth > top || depth % 2)) rt_trap("invalid binding depth");
-  if (RT_LIKELY(!rt_deep)) {
+  if (!RT_WORKERS_ENABLED || RT_LIKELY(!rt_deep)) {
     for (u32 i = top; i > depth; ) {
       i -= 2;
       R *e = &RT_AELT(R, stack, i), *field = &RT_FLD(R, e[0], RT_SYM_VALUE);
@@ -275,7 +280,7 @@ static inline __attribute__((always_inline)) void rt_unbind(u32 depth) {
 }
 void rt_special_set_slow(R sym, R *global, R value);
 static inline __attribute__((always_inline)) void rt_special_set(R sym, R *global, R value) {
-  if (RT_UNLIKELY(rt_deep && rt_bslot[RT_BOUND_BUCKET(sym)] != 0)) { rt_special_set_slow(sym, global, value); return; }
+  if (RT_WORKERS_ENABLED && RT_UNLIKELY(rt_deep && rt_bslot[RT_BOUND_BUCKET(sym)] != 0)) { rt_special_set_slow(sym, global, value); return; }
   *global = value;
   rt_wb(sym, global, value);
 }

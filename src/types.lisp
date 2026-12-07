@@ -254,6 +254,21 @@ compiler: in the file being compiled, or in the image), else NIL."
           ((eq dims '*) (anyrank-ty kind))
           (t (mkty +k-other+)))))
 
+(defun declared-integer-intersection (spec)
+  "The exact interval of a nonempty intersection of contiguous integer types."
+  (let ((range nil))
+    (labels ((visit (form)
+               (let ((type (expand-deftypes form)))
+                 (cond ((and (consp type) (eq (car type) 'and))
+                        (and (cdr type) (every #'visit (cdr type))))
+                       ((if (consp type)
+                            (member (car type) '(integer signed-byte unsigned-byte))
+                            (member type '(integer fixnum bit signed-byte unsigned-byte)))
+                        (let ((leaf (declared-ty type)))
+                          (setf range (if range (ty-intersect range leaf) leaf))))))))
+      (when (and (visit spec) (not (ty-bottom-p range)))
+        range))))
+
 (defun declared-ty (spec)
   "The type of the Lisp type specifier SPEC (an over-approximation)."
   (let* ((spec (expand-deftypes spec))
@@ -293,6 +308,10 @@ compiler: in the file being compiled, or in the image), else NIL."
                              (array-spec-ty (second spec) '*))
                             (t *ty-top*)))
         (function (mkty +k-func+))
+        (and
+         ;; Only intersect integer intervals. Other restrictions (e.g.
+         ;; SATISFIES) must keep their ordinary runtime type check.
+         (or (declared-integer-intersection spec) *ty-top*))
         (or (if (and (consp spec) (cdr spec))
                 (reduce #'ty-union (mapcar #'declared-ty (cdr spec)))
                 *ty-top*))
