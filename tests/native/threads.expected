@@ -2,6 +2,7 @@ ok   join returns the values
 ok   the threads ran interleaved
 ok   a new thread starts when its creator waits
 ok   bindings per thread
+ok   deep bindings of threads that take turns
 ok   handlers of the creator are not those of the thread
 ok   mutual exclusion
 ok   string streams of threads waiting inside with-output-to-string

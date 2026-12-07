@@ -471,8 +471,11 @@ function is the host's (all its arguments are C arguments)."
                         (:if (unless (and (walk (third ins)) (walk (fourth ins))) (return nil)))))))
            (walk (wfunc-body f))))))
 
-(defun call-c-name (i)
-  (if (gethash i *inline-funcs*) (format nil "w~D_i" i) (func-c-name i)))
+(defun call-c-name (i &optional tail)
+  (cond ((and (not tail) (eql i (car (first *binding-functions*)))) "rt_bind")    ; (inline: clysm-rt.h)
+        ((and (not tail) (eql i (car (second *binding-functions*)))) "rt_unbind")
+        ((gethash i *inline-funcs*) (format nil "w~D_i" i))
+        (t (func-c-name i))))
 
 (defun import-c-name (f)
   (if (c-import-p f)
@@ -687,7 +690,7 @@ address of that function."
       (:return (emit "~A" (return-code)) :unreachable)
       (:call (emit-call (call-c-name (first a)) (func-type (mfunc (first a)))
                         :import (wfunc-import (mfunc (first a)))))
-      (:return_call (emit-call (call-c-name (first a)) (func-type (mfunc (first a))) :tail t
+      (:return_call (emit-call (call-c-name (first a) t) (func-type (mfunc (first a))) :tail t
                                :import (wfunc-import (mfunc (first a)))))
       (:call_ref (emit-call nil (mtype (first a)) :ref t))
       (:return_call_ref (emit-call nil (mtype (first a)) :ref t :tail t))
