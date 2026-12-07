@@ -549,7 +549,15 @@ static void sweep(int keep_mature) {
       bl->live = 0;
       /* (the pages given back to the system only for a large run: a run
        * reused is zeroed by alloc_large anyway) */
-      if (n >= 64) madvise(start, (u64)n << BLOCK_SHIFT, MADV_DONTNEED);
+      if (n >= 64) {
+        size_t bytes = (u64)n << BLOCK_SHIFT;
+#if defined(__linux__) && defined(MADV_FREE)
+        /* Let the kernel reclaim the pages under pressure. If this run
+         * is reused sooner, the allocator can initialize it in place. */
+        if (madvise(start, bytes, MADV_FREE) != 0)
+#endif
+          madvise(start, bytes, MADV_DONTNEED);
+      }
       for (u32 i = n; i-- > 0;) {
         blocks[b + i].kind = B_FREE;
         blocks[b + i].next_free = free_blocks;
