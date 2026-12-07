@@ -24,6 +24,10 @@ static u64 last_id;
 static Mutator main_thread, *threads;
 static _Thread_local Mutator *self;
 _Thread_local R rt_local_roots[3];
+/* (the entries of the binding stack by bucket: rt_bind) */
+_Thread_local R *rt_bslot[RT_BOUND_BUCKETS];
+_Thread_local R **rt_bprev;
+_Thread_local u32 rt_bprev_cap;
 _Atomic int rt_parallel, rt_stopping;
 
 static void attach(Mutator *m) {
@@ -107,6 +111,13 @@ void rt_scan_threads(void (*scan)(void *, void *)) {
     scan(&m->entry, &m->entry + 1);
     if (!m->locals) continue;
     scan(m->locals, m->locals + 3);
+    /* the entries of the binding stack (rt_bind writes them without the
+     * write barrier) */
+    R dyn = m->locals[0];
+    if (dyn) {
+      R stack = RT_FLD(R, dyn, 16);
+      if (stack) scan(&RT_AELT(R, stack, 0), &RT_AELT(R, stack, RT_FLD(u32, dyn, 8)));
+    }
     scan(m->exception, m->exception + 1);
     scan(m->args, m->args + 256);
     if (m != self) scan(m->low, m->base);
@@ -127,6 +138,7 @@ static void *run_worker(void *arg) {
   rt_lisp_callback(0, m->entry);
   imp_env_flush();
   rt_release_file_buffers();
+  free(rt_bprev); rt_bprev = NULL; rt_bprev_cap = 0;
   rt_heap_lock();
   m->entry = 0;
   m->locals = NULL;
@@ -180,72 +192,93 @@ int clysm_os_join(u64 handle) {
   return 0;
 }
 
-/* How many live entries of all binding stacks hash to each bucket
- * (RT_BOUND_BUCKET). A thread's own entries keep their bucket nonzero, so a
- * zero bucket proves that the calling thread has not bound the symbol and
- * its value is the global one: reads of unbound specials do not search the
- * stack. Entries of a stack dropped without unbinding only leave the count
- * too high, which costs a search. */
-_Atomic u32 rt_bound_count[RT_BOUND_BUCKETS];
+/* The entries of the binding stack by bucket (RT_BOUND_BUCKET, clysm-rt.h):
+ * rt_bslot[B] is the value slot of the innermost entry of a symbol of bucket
+ * B (null: none), and rt_bprev[K] that of the entry of the same bucket
+ * before entry K (the pair at 2K).  A read of a special finds its entry in
+ * rt_bslot, or by following rt_bprev past the other symbols of its bucket:
+ * no search of the stack.  Each OS thread has its own; a green thread's
+ * stack is entered by rt_install_bindings, and a larger vector by
+ * rt_bind_room, which move the slots. */
 
-/* (until a worker starts, this thread is the only one that counts) */
-static inline void count_binding(R sym, int delta) {
-  _Atomic u32 *c = &rt_bound_count[RT_BOUND_BUCKET(sym)];
-  if (rt_parallel) atomic_fetch_add_explicit(c, (u32)delta, memory_order_relaxed);
-  else atomic_store_explicit(c, atomic_load_explicit(c, memory_order_relaxed) + (u32)delta, memory_order_relaxed);
+static void bprev_reserve(u32 entries) {
+  if (entries <= rt_bprev_cap) return;
+  u32 cap = rt_bprev_cap ? rt_bprev_cap : 256;
+  while (cap < entries) cap *= 2;
+  R **p = realloc(rt_bprev, cap * sizeof *p);
+  if (!p) rt_trap("out of memory (binding stack)");
+  rt_bprev = p; rt_bprev_cap = cap;
 }
 
-/* dynstate has a 32-bit top at +8 and a vector of pairs at +16. */
-static R *binding(R sym) {
-  R dyn = rt_local_roots[0];
-  if (dyn) {
-    u32 n = RT_FLD(u32, dyn, 8);
-    R stack = RT_FLD(R, dyn, 16);
-    while (n) {
-      n -= 2;
-      if (RT_AELT(R, stack, n) == sym) return &RT_AELT(R, stack, n + 1);
-    }
+/* (P: the value slot of an entry of SYM's bucket other than SYM's) */
+static R *binding(R sym, R *p) {
+  R *base = &RT_AELT(R, RT_BSTACK(), 0);
+  while (p) {
+    if (p[-1] == sym) return p;
+    p = rt_bprev[(p - 1 - base) / 2];
   }
   return NULL;
 }
 
-R rt_special_get_slow(R sym, R *global) {
-  R *slot = binding(sym);
+R rt_special_get_slow(R sym, R *global, R *p) {
+  R *slot = binding(sym, p);
   return slot ? *slot : *global;
 }
 
 void rt_special_set_slow(R sym, R *global, R value) {
-  R *slot = binding(sym);
+  R *slot = binding(sym, rt_bslot[RT_BOUND_BUCKET(sym)]);
   R owner = sym;
-  if (slot) owner = RT_FLD(R, rt_local_roots[0], 16);
+  if (slot) owner = RT_BSTACK();
   else slot = global;
   *slot = value;
   rt_wb(owner, slot, value);
 }
 
-void rt_bind(R sym, R value) {
-  R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
-  u32 n = RT_FLD(u32, dyn, 8);
-  if (n == RT_ALEN(stack)) {
-    R next = rt_alloc_array(RT_TID(stack), n * 2, sizeof(R));
-    memcpy((void *)(next + 8), (void *)(stack + 8), n * sizeof(R));
-    RT_FLD(R, dyn, 16) = stack = next;
-    rt_wb(dyn, &RT_FLD(R, dyn, 16), next);
+/* (the slots of the entries of the stack STACK of DEPTH entries, from its
+ * first) */
+static void index_bindings(R stack, u32 depth) {
+  bprev_reserve(depth / 2 + 1);
+  for (u32 i = 0; i < depth; i += 2) {
+    R **b = &rt_bslot[RT_BOUND_BUCKET(RT_AELT(R, stack, i))];
+    rt_bprev[i / 2] = *b;
+    *b = &RT_AELT(R, stack, i + 1);
   }
-  RT_AELT(R, stack, n) = sym;
-  RT_AELT(R, stack, n + 1) = value;
-  rt_wb_range(stack, &RT_AELT(R, stack, n), 2 * sizeof(R));
-  count_binding(sym, 1);
-  RT_FLD(u32, dyn, 8) = n + 2;
+}
+static void unindex_bindings(R stack, u32 depth) {
+  for (u32 i = 0; i < depth; i += 2) rt_bslot[RT_BOUND_BUCKET(RT_AELT(R, stack, i))] = NULL;
 }
 
-void rt_unbind(u32 depth) {
-  R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
+/* room for one more entry on the binding stack of DYN, of N entries: its
+ * vector (rt_bind) */
+R rt_bind_room(R dyn, u32 n) {
+  R stack = RT_FLD(R, dyn, 16);
+  bprev_reserve(n / 2 + 1);
+  if (n == RT_ALEN(stack)) {
+    R next = rt_alloc_array(RT_TID(stack), n * 2, sizeof(R));
+    stack = RT_FLD(R, dyn, 16);   /* (the same: the collector does not move it) */
+    memcpy((void *)(next + 8), (void *)(stack + 8), n * sizeof(R));
+    unindex_bindings(stack, n);
+    RT_FLD(R, dyn, 16) = next;
+    rt_wb(dyn, &RT_FLD(R, dyn, 16), next);
+    index_bindings(next, n);
+    stack = next;
+  }
+  return stack;
+}
+
+/* Install the binding stack STACK of DEPTH entries (another green thread's)
+ * in place of the current one, which stays as it is. */
+void rt_install_bindings(R stack, u32 depth) {
+  R dyn = rt_local_roots[0], old = RT_FLD(R, dyn, 16);
   u32 top = RT_FLD(u32, dyn, 8);
-  if (depth > top || depth % 2) rt_trap("invalid binding depth");
-  for (u32 i = depth; i < top; i += 2) count_binding(RT_AELT(R, stack, i), -1);
-  memset(&RT_AELT(R, stack, depth), 0, (top - depth) * sizeof(R));
+  unindex_bindings(old, top);
+  /* (the entries of the stack put aside, no longer scanned as roots:
+   * rt_scan_threads) */
+  rt_wb_range(old, &RT_AELT(R, old, 0), top * sizeof(R));
+  RT_FLD(R, dyn, 16) = stack;
+  rt_wb(dyn, &RT_FLD(R, dyn, 16), stack);
   RT_FLD(u32, dyn, 8) = depth;
+  index_bindings(stack, depth);
 }
 
 void *clysm_mutex_new(void) {

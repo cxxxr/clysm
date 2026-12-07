@@ -35,6 +35,23 @@
            (sleep 0.005)
            (list *x* (sys::join-thread th))))
        '(:main (:global :thread)))
+(defvar *y* :global-y)
+(check "deep bindings of threads that take turns"
+       ;; (each thread binds *x* and *y* at every level of a recursion that
+       ;; grows its binding stack, and yields at each level: a switch installs
+       ;; the other thread's bindings)
+       (labels ((walk (i n)
+                  (if (zerop n)
+                      (list *x* *y*)
+                      (let ((*x* (list i n)) (*y* n))
+                        (sys::thread-yield)
+                        (let ((r (walk i (1- n))))
+                          (if (and (equal *x* (list i n)) (eql *y* n)) r :wrong))))))
+         (let* ((*x* :main)
+                (ths (loop for i below 3
+                           collect (let ((i i)) (sys::make-thread (lambda () (walk i 700)))))))
+           (list (mapcar #'sys::join-thread ths) *x* *y*)))
+       '((((0 1) 1) ((1 1) 1) ((2 1) 1)) :main :global-y))
 (check "handlers of the creator are not those of the thread"
        (let ((seen nil))
          (handler-bind ((error (lambda (c) (declare (ignore c)) (setq seen :creator))))

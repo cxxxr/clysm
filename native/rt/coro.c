@@ -131,10 +131,7 @@ void clysm_coro_switch(u64 to) {
 /* Install vector and depth together. A special lookup between two Lisp
  * calls could otherwise search the new vector using the old depth. */
 void clysm_coro_switch_bindings(u64 handle, R stack, u32 depth) {
-  R dyn = rt_local_roots[0];
-  RT_FLD(R, dyn, 16) = stack;
-  rt_wb(dyn, &RT_FLD(R, dyn, 16), stack);
-  RT_FLD(u32, dyn, 8) = depth;
+  rt_install_bindings(stack, depth);
   clysm_coro_switch(handle);
 }
 
