@@ -104,13 +104,13 @@ program.
 | v128 | a GCC vector type |
 | any reference | `R` (uintptr_t) |
 
-An i31 reference is a zero-extended 32-bit odd word. New native Lisp
-modules also identify their immutable integer-box type through the
-`native_integer_box` export. When its payload fits a signed 62-bit word,
-the native translator stores it in bits 1–62 of an odd reference with bit
-63 set. The collector skips both immediate forms. Other references are
-0 (null), a C function address (a funcref), or a heap address. A heap object starts
-with a 32-bit type id (and, for an array, its 32-bit length); fields and
+Native i31 references store their 31 payload bits above a two-bit tag
+whose value is 2. The `native_integer_box` export identifies an immutable
+Lisp integer box. Signed 63-bit payloads fit directly in bits 1–63 of an
+odd reference. The runtime allocates a cell for larger payloads. The
+collector skips both immediate forms. Other references are zero (null),
+a C function address (a funcref), or a heap address. A heap object starts
+with a 32-bit type id and, for an array, its 32-bit length. Fields and
 elements start at offset 8, naturally aligned.
 
 Type ids are given in preorder over the trees of subtypes (structs, then

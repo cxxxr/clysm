@@ -47,3 +47,21 @@
   (let ((bytes (sys::%c-call "rt_bytes_allocated" "L()")))
     (assert (= (sys::%c-call "rt_gc_set_nursery" "l(l)" old) 134217728))
     (assert (>= (sys::%c-call "rt_bytes_allocated" "L()") bytes))))
+
+;; Keep tagged and heap integers on both sides of each boundary through a
+;; collection, alongside a heap reference in the same old vector.
+(let ((values (make-array 15)) (i 0))
+  (dolist (edge (list (ash -1 62) (ash -1 29) 0 (ash 1 29) (ash 1 62)))
+    (dolist (delta '(-1 0 1))
+      (setf (aref values i) (+ edge delta))
+      (incf i)))
+  (sys::%c-call "rt_gc_snapshot" "v()")
+  (setf (aref values 7) (cons :live 0))
+  (idle 0)
+  (setf i 0)
+  (dolist (edge (list (ash -1 62) (ash -1 29) 0 (ash 1 29) (ash 1 62)))
+    (dolist (delta '(-1 0 1))
+      (if (= i 7)
+          (assert (equal (aref values i) '(:live . 0)))
+          (assert (= (aref values i) (+ edge delta))))
+      (incf i))))
