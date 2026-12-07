@@ -95,3 +95,15 @@
   (dolist (n (list 0 1 (1- (ash 1 63)) (ash 1 63) (1- (ash 1 64))))
     (print (unsigned-word-flags n seen)))
   (assert (= (car seen) 5)))
+
+(defun shifted-low-word (value n seen)
+  (declare (integer value) (type (integer 0 63) n))
+  (logand #xffffffffffffffff
+          (ash (progn (push :value (car seen)) value)
+               (progn (push :shift (car seen)) n))))
+(let ((seen (list nil)))
+  (dolist (value (list -1 0 (1+ (ash 1 128)) (- (ash 1 128) 3)))
+    (dolist (n '(0 1 31 63))
+      (setf (car seen) nil)
+      (assert (= (mod (* value (expt 2 n)) (ash 1 64)) (shifted-low-word value n seen)))
+      (assert (equal '(:shift :value) (car seen))))))

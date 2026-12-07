@@ -619,6 +619,12 @@ with B not zero, as the helpers :divmod2 and :divmod3 compute it, or NIL."
           ((and (eq (car node) :lref) (eq (lvar-rep (second node)) :u64)
                 (unboxed-local-p (second node)))
            `((:local.get ,(cdr (get-loc (second node))))))
+          ;; Truncating a left shift never needs bits above the low word
+          ;; of the input. Wasm masks its count, hence the bound of 63.
+          ((and (eq (car node) :prim) (eq (node-op-name node) 'ash)
+                (ty-only-p (node-ty (third node)) +k-int+)
+                (ty-in-range-p (node-ty (fourth node)) 0 63))
+           `(,@(low-word-code (third node)) ,@(cg-rep (fourth node) :i64) :i64.shl))
           ((and (eq (car node) :prim) (eq (node-op-name node) 'ash)
                 (eq (car (fourth node)) :const) (typep (second (fourth node)) '(integer -63 63))
                 (fused-u64-p (third node)))
