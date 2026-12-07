@@ -1,0 +1,9 @@
+ok   the first worker starts inside bindings
+ok   the global values after the first worker
+ok   2500 specials bound at once
+ok   their global values again
+ok   a deep recursion of bindings
+ok   a throw out of bindings
+ok   setq and makunbound of a bound special
+ok   green threads with their bindings
+ok   workers bind the symbols the main thread binds

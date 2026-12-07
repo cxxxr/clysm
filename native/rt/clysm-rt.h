@@ -90,14 +90,20 @@ void rt_heap_unlock(void);
 void rt_stop_world(void);
 void rt_start_world(void);
 void rt_scan_threads(void (*scan)(void *, void *));
-/* Deep binding: a special's value is its latest entry on the thread's
- * binding stack (pairs of symbol and current value), else the global one.
- * Each thread finds that entry without a search: rt_bslot (os.c) gives, for
- * each bucket of symbols (by address: the collector does not move objects),
- * the value slot of the innermost entry of the bucket on the stack (null:
- * none), and rt_bprev that of the entry before it of the same bucket. */
+/* Dynamic bindings (docs/OS-THREADS.md).  Until the first OS worker starts,
+ * bindings are shallow: the value field of a symbol (at RT_SYM_VALUE) is
+ * its value, and the binding stack has pairs of symbol and old value.  The
+ * first worker makes them deep for good (rt_deep, os.c): the field is the
+ * global value, and a thread's stack has pairs of symbol and current value,
+ * found without a search: rt_bslot gives, for each bucket of symbols (by
+ * address: the collector does not move objects), the value slot of the
+ * innermost entry of the bucket (null: none), and rt_bprev that of the
+ * entry before it of the same bucket.  A stack put aside by a green thread
+ * has pairs of symbol and current value in both. */
+#define RT_SYM_VALUE 24   /* (native/wasm-c.lisp checks it) */
 #define RT_BOUND_BUCKETS 4096
 #define RT_BOUND_BUCKET(sym) ((u32)(((sym) >> 4) ^ ((sym) >> 16)) & (RT_BOUND_BUCKETS - 1))
+extern int rt_deep;
 extern _Thread_local R *rt_bslot[RT_BOUND_BUCKETS];
 extern _Thread_local R **rt_bprev;
 extern _Thread_local u32 rt_bprev_cap;
@@ -179,6 +185,7 @@ static inline void rt_wb_range(R o, const void *p, u64 n) {
 #define RT_BSTACK() RT_FLD(R, rt_local_roots[0], 16)
 R rt_special_get_slow(R sym, R *global, R *p);
 static inline __attribute__((always_inline)) R rt_special_get(R sym, R *global) {
+  if (RT_LIKELY(!rt_deep)) return *global;
   R *p = rt_bslot[RT_BOUND_BUCKET(sym)];
   if (RT_LIKELY(p == 0)) return *global;
   if (RT_LIKELY(p[-1] == sym)) return *p;
@@ -189,31 +196,52 @@ R rt_bind_room(R dyn, u32 n);
 static inline __attribute__((always_inline)) void rt_bind(R sym, R value) {
   R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
   u32 n = RT_FLD(u32, dyn, 8);
-  if (RT_UNLIKELY(n == RT_ALEN(stack) || n / 2 >= rt_bprev_cap)) stack = rt_bind_room(dyn, n);
-  R *e = &RT_AELT(R, stack, n);
-  e[0] = sym;
-  e[1] = value;   /* (no write barrier: the collector scans the entries, rt_scan_threads) */
-  R **b = &rt_bslot[RT_BOUND_BUCKET(sym)];
-  rt_bprev[n / 2] = *b;
-  *b = e + 1;
+  /* (no write barrier for the entries: the collector scans them, rt_scan_threads) */
+  if (RT_LIKELY(!rt_deep)) {
+    if (RT_UNLIKELY(n == RT_ALEN(stack))) stack = rt_bind_room(dyn, n);
+    R *e = &RT_AELT(R, stack, n), *field = &RT_FLD(R, sym, RT_SYM_VALUE);
+    e[0] = sym;
+    e[1] = *field;
+    *field = value;
+    rt_wb(sym, field, value);
+  } else {
+    if (RT_UNLIKELY(n == RT_ALEN(stack) || n / 2 >= rt_bprev_cap)) stack = rt_bind_room(dyn, n);
+    R *e = &RT_AELT(R, stack, n);
+    e[0] = sym;
+    e[1] = value;
+    R **b = &rt_bslot[RT_BOUND_BUCKET(sym)];
+    rt_bprev[n / 2] = *b;
+    *b = e + 1;
+  }
   RT_FLD(u32, dyn, 8) = n + 2;
 }
 static inline __attribute__((always_inline)) void rt_unbind(u32 depth) {
   R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
   u32 top = RT_FLD(u32, dyn, 8);
   if (RT_UNLIKELY(depth > top || depth % 2)) rt_trap("invalid binding depth");
-  for (u32 i = top; i > depth; ) {
-    i -= 2;
-    R *e = &RT_AELT(R, stack, i);
-    rt_bslot[RT_BOUND_BUCKET(e[0])] = rt_bprev[i / 2];
-    e[0] = 0;
-    e[1] = 0;
+  if (RT_LIKELY(!rt_deep)) {
+    for (u32 i = top; i > depth; ) {
+      i -= 2;
+      R *e = &RT_AELT(R, stack, i), *field = &RT_FLD(R, e[0], RT_SYM_VALUE);
+      *field = e[1];
+      rt_wb(e[0], field, e[1]);
+      e[0] = 0;
+      e[1] = 0;
+    }
+  } else {
+    for (u32 i = top; i > depth; ) {
+      i -= 2;
+      R *e = &RT_AELT(R, stack, i);
+      rt_bslot[RT_BOUND_BUCKET(e[0])] = rt_bprev[i / 2];
+      e[0] = 0;
+      e[1] = 0;
+    }
   }
   RT_FLD(u32, dyn, 8) = depth;
 }
 void rt_special_set_slow(R sym, R *global, R value);
 static inline __attribute__((always_inline)) void rt_special_set(R sym, R *global, R value) {
-  if (RT_UNLIKELY(rt_bslot[RT_BOUND_BUCKET(sym)] != 0)) { rt_special_set_slow(sym, global, value); return; }
+  if (RT_UNLIKELY(rt_deep && rt_bslot[RT_BOUND_BUCKET(sym)] != 0)) { rt_special_set_slow(sym, global, value); return; }
   *global = value;
   rt_wb(sym, global, value);
 }
