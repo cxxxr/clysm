@@ -93,29 +93,40 @@ unsupported.
 
 ## Dynamic state
 
-Compiled code binds a special by pushing a pair of symbol and **current
-value** onto the active binding vector (`rt_bind`, inline in
-`native/rt/clysm-rt.h`; the translation calls it in place of the module's
-`:BIND`, and `rt_unbind` in place of `:UNBIND-TO`). Symbol-value field reads
-and writes resolve the innermost matching entry, falling back to the shared
-symbol field for an unbound special. The same path handles compiled special
-references, SET, BOUNDP and MAKUNBOUND. Unwinding pops to the saved depth
-and clears the abandoned entries. The Wasm interpreter used during the
+Compiled code binds and unbinds specials with `rt_bind` and `rt_unbind`
+(inline in `native/rt/clysm-rt.h`; the translation calls them in place of
+the module's `:BIND` and `:UNBIND-TO`), and reads and writes them with
+`rt_special_get` and `rt_special_set`. The same path handles compiled
+special references, SET, BOUNDP and MAKUNBOUND. Unwinding pops to the saved
+depth and clears the abandoned entries. The Wasm interpreter used during the
 build still uses its own binding protocol.
 
-A read finds the entry without searching the vector. Each pthread has a
-table `rt_bslot` of 4096 buckets, chosen by a hash of the symbol's address
-(the collector does not move objects): a bucket holds the value slot of the
-innermost entry of a symbol of that bucket, or null, and `rt_bprev` links
-each entry to the previous one of its bucket. A read tests the bucket inline:
-null means the global value, and an entry of the same symbol is the value;
-only a symbol that shares its bucket with one bound later follows the links.
-`rt_bind` and `rt_unbind` keep the table, `rt_bind_room` rebuilds it when the
-vector grows, and switching green threads (`rt_install_bindings`) clears
-the outgoing stack's buckets and indexes the incoming one. So the cost of a
-read does not depend on how many bindings are live (with a search of the
-vector, the evaluator's code was up to 50% slower and a special bound in a
-loop several times slower).
+**Until the first OS worker starts, bindings are shallow**, as in the Wasm
+module: a binding pushes the symbol and its old value and stores the new
+value into the symbol, so that a read is a load of the symbol's field. A
+green thread switch exchanges the values of the outgoing stack's entries
+with those of the symbols, from the last entry, and those of the incoming
+one from the first: a stack put aside has the current values.
+
+**The first worker makes them deep for good** (`rt_deep`): before it
+starts, the starting thread's entries get the current values and the
+symbols the global ones, as when a green thread puts its stack aside. A
+binding then pushes the symbol and its current value onto the thread's
+vector, and a read finds the innermost entry without searching the vector:
+each pthread has a table `rt_bslot` of 4096 buckets, chosen by a hash of the
+symbol's address (the collector does not move objects), whose bucket holds
+the value slot of the innermost entry of a symbol of that bucket, or null,
+and `rt_bprev` links each entry to the previous one of its bucket. A read
+tests the bucket inline: null means the global value, and an entry of the
+same symbol is the value; only a symbol that shares its bucket with one
+bound later follows the links. `rt_bind_room` rebuilds the table when the
+vector grows, and a green thread switch (`rt_install_bindings`) clears the
+outgoing stack's buckets and indexes the incoming one.
+
+Measured natively (best of 3, ms; SBCL 2.6.11 in parentheses): a binding
+and a read in a loop (v-special-1) 16 (27), six bindings and six reads
+(v-special-6) 65 (54), STAK of the Gabriel benchmarks 47 (38). Deep, the
+same took 25, 87 and 69 ms; with a search of the vector, 66, 227 and 257.
 
 `rt_bind` writes the entries without the write barrier: the collector scans
 the live entries of each thread's active vector as roots
@@ -125,7 +136,7 @@ its cards marked then.
 Each pthread has its own binding vector and depth, multiple-value vector and
 count, poll counter, arithmetic scratch, hash cache, pending non-local exit
 state and C handler chain. Switching green threads installs the saved vector
-and depth. No green thread swaps values into shared symbols.
+and depth.
 
 ## Sharing rules for this step
 

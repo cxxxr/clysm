@@ -24,11 +24,13 @@ static u64 last_id;
 static Mutator main_thread, *threads;
 static _Thread_local Mutator *self;
 _Thread_local R rt_local_roots[3];
-/* (the entries of the binding stack by bucket: rt_bind) */
+/* (bindings deep, and the entries of the binding stack by bucket: rt_bind) */
+int rt_deep;
 _Thread_local R *rt_bslot[RT_BOUND_BUCKETS];
 _Thread_local R **rt_bprev;
 _Thread_local u32 rt_bprev_cap;
 _Atomic int rt_parallel, rt_stopping;
+static void make_bindings_deep(void);
 
 static void attach(Mutator *m) {
   self = m;
@@ -151,6 +153,7 @@ u64 clysm_os_start(R entry) {
   Mutator *m = calloc(1, sizeof *m);
   if (!m) return 0;
   rt_heap_lock();
+  make_bindings_deep();
   rt_parallel = 1;
   m->id = ++last_id;
   m->entry = entry;
@@ -252,18 +255,45 @@ static void unindex_bindings(R stack, u32 depth) {
  * vector (rt_bind) */
 R rt_bind_room(R dyn, u32 n) {
   R stack = RT_FLD(R, dyn, 16);
-  bprev_reserve(n / 2 + 1);
+  if (rt_deep) bprev_reserve(n / 2 + 1);
   if (n == RT_ALEN(stack)) {
     R next = rt_alloc_array(RT_TID(stack), n * 2, sizeof(R));
     stack = RT_FLD(R, dyn, 16);   /* (the same: the collector does not move it) */
     memcpy((void *)(next + 8), (void *)(stack + 8), n * sizeof(R));
-    unindex_bindings(stack, n);
+    if (rt_deep) unindex_bindings(stack, n);
     RT_FLD(R, dyn, 16) = next;
     rt_wb(dyn, &RT_FLD(R, dyn, 16), next);
-    index_bindings(next, n);
+    if (rt_deep) index_bindings(next, n);
     stack = next;
   }
   return stack;
+}
+
+/* Shallow bindings: the values of the entries of STACK (DEPTH entries)
+ * exchanged with those of the symbols, from the last entry (OUT: the
+ * symbols get their old values back, the entries their current ones) or
+ * from the first (the inverse) */
+static void swap_bindings(R stack, u32 depth, int out) {
+  for (u32 k = 0; k < depth; k += 2) {
+    u32 i = out ? depth - 2 - k : k;
+    R *e = &RT_AELT(R, stack, i), *field = &RT_FLD(R, e[0], RT_SYM_VALUE);
+    R v = *field;
+    *field = e[1];
+    rt_wb(e[0], field, e[1]);
+    e[1] = v;
+  }
+}
+
+/* Make bindings deep (the first OS worker, before it starts): the calling
+ * thread's entries get the current values, the symbols the global ones */
+static void make_bindings_deep(void) {
+  R dyn = rt_local_roots[0];
+  if (rt_deep || !dyn) return;
+  R stack = RT_FLD(R, dyn, 16);
+  u32 top = RT_FLD(u32, dyn, 8);
+  swap_bindings(stack, top, 1);
+  rt_deep = 1;
+  index_bindings(stack, top);
 }
 
 /* Install the binding stack STACK of DEPTH entries (another green thread's)
@@ -271,14 +301,16 @@ R rt_bind_room(R dyn, u32 n) {
 void rt_install_bindings(R stack, u32 depth) {
   R dyn = rt_local_roots[0], old = RT_FLD(R, dyn, 16);
   u32 top = RT_FLD(u32, dyn, 8);
-  unindex_bindings(old, top);
+  if (rt_deep) unindex_bindings(old, top);
+  else swap_bindings(old, top, 1);
   /* (the entries of the stack put aside, no longer scanned as roots:
    * rt_scan_threads) */
   rt_wb_range(old, &RT_AELT(R, old, 0), top * sizeof(R));
   RT_FLD(R, dyn, 16) = stack;
   rt_wb(dyn, &RT_FLD(R, dyn, 16), stack);
   RT_FLD(u32, dyn, 8) = depth;
-  index_bindings(stack, depth);
+  if (rt_deep) index_bindings(stack, depth);
+  else swap_bindings(stack, depth, 0);
 }
 
 void *clysm_mutex_new(void) {
