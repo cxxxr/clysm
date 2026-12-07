@@ -142,7 +142,6 @@ R rt_alloc_array(u32 tid, u32 n, u32 esize);
  * (struct.new, array.new, array.new_fixed): its cell is not zeroed. */
 #define RT_MAX_SMALL 32768
 extern char *rt_bump[], *rt_bump_end[];
-extern i64 rt_alloc_left;
 extern u8 rt_cls_of[];
 extern const u32 rt_cls_size[];
 R rt_alloc_slow(u32 tid, u64 size);
@@ -152,7 +151,7 @@ static inline R rt_alloc_nz(u32 tid, u64 size) {
     /* Small structs have a constant size at the call site. The first
      * seven classes are 16, 24, ..., 64 bytes. */
     u32 c;
-    i64 cs;
+    u32 cs;
     if (__builtin_constant_p(size) && size <= 64) {
       cs = size < 16 ? 16 : (size + 7) & ~(u64)7;
       c = (u32)(cs - 16) / 8;
@@ -161,9 +160,8 @@ static inline R rt_alloc_nz(u32 tid, u64 size) {
       cs = rt_cls_size[c];
     }
     char *p = rt_bump[c];
-    if (RT_LIKELY(rt_alloc_left >= cs && p < rt_bump_end[c])) {
+    if (RT_LIKELY(p < rt_bump_end[c])) {
       rt_bump[c] = p + cs;
-      rt_alloc_left -= cs;
       *(u32 *)p = tid;
       return (R)p;
     }

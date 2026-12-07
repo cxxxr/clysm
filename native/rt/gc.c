@@ -73,8 +73,8 @@ char *rt_bump[NCLS], *rt_bump_end[NCLS];
 #define bump_end rt_bump_end
 static u32 cur_block[NCLS];
 static char *cursor[NCLS];
-/* bytes that may still be allocated before the next collection */
-i64 rt_alloc_left = 64 << 20;
+/* Unreserved nursery bytes. Each active bump range is charged in advance. */
+static i64 rt_alloc_left = 64 << 20;
 
 static u64 nursery = 64u << 20;      /* allocation between minor collections */
 static int fixed_nursery;
@@ -201,6 +201,34 @@ static int next_run(u32 c) {
   }
 }
 
+/* The cursor is the end of the physical free run. The published bump
+ * limit can be shorter when other size classes hold nursery credit. */
+static int reserve_run(u32 c) {
+  if ((!bump[c] || bump[c] == cursor[c]) && !next_run(c)) return 0;
+  u32 size = cls_size[c];
+  i64 bytes = cursor[c] - bump[c];
+  if (bytes > rt_alloc_left) {
+    /* One allocation can exceed a caller-supplied nursery size. */
+    bytes = rt_alloc_left >= size ? rt_alloc_left / size * size : size;
+  }
+  bump_end[c] = bump[c] + bytes;
+  rt_alloc_left -= bytes;
+  return 1;
+}
+
+static i64 unused_credit(void) {
+  i64 bytes = 0;
+  for (u32 c = 0; c < NCLS; c++) {
+    if (bump[c]) bytes += bump_end[c] - bump[c];
+  }
+  return bytes;
+}
+
+static void return_credit(void) {
+  rt_alloc_left += unused_credit();
+  for (u32 c = 0; c < NCLS; c++) bump_end[c] = bump[c];
+}
+
 static R alloc_large(u64 size) {
   u32 n = (u32)((size + BLOCK_SIZE - 1) >> BLOCK_SHIFT);
   /* Sweep links free blocks in ascending order. Look only at that
@@ -238,8 +266,7 @@ static inline char *try_alloc_cell(u64 size, int zero) {
   char *p;
   if (RT_LIKELY(size <= MAX_SMALL)) {
     u32 c = cls_of[(size + 7) >> 3];
-    if (bump[c] >= bump_end[c] && !next_run(c)) return NULL;
-    rt_alloc_left -= cls_size[c];
+    if (bump[c] >= bump_end[c] && !reserve_run(c)) return NULL;
     p = bump[c];
     bump[c] += cls_size[c];
     if (zero) memset(p, 0, cls_size[c]);
@@ -252,7 +279,13 @@ static inline char *try_alloc_cell(u64 size, int zero) {
 
 static char *alloc_cell(u64 size, int zero) {
   if (size < 16) size = 16;
-  if (rt_alloc_left < 0) collect(0);
+  i64 charge = size <= MAX_SMALL ? cls_size[cls_of[(size + 7) >> 3]] : (i64)size;
+  /* A slow-path allocator may still have a prepaid cell of its class. */
+  if (rt_alloc_left < charge &&
+      (size > MAX_SMALL || bump[cls_of[(size + 7) >> 3]] == bump_end[cls_of[(size + 7) >> 3]])) {
+    return_credit();
+    if (rt_alloc_left < charge && (u64)rt_alloc_left != nursery) collect(0);
+  }
   char *p = try_alloc_cell(size, zero);
   if (!p) {
     /* Old objects can die before the growth trigger requests a major
@@ -560,7 +593,7 @@ static u64 automatic_nursery(void) {
 
 static void collect_(int major, int force_full, int checkpoint) {
   struct timespec t0, t1;
-  allocated_before_gc += nursery - rt_alloc_left;
+  allocated_before_gc += nursery - (rt_alloc_left + unused_credit());
   if (verbose) clock_gettime(CLOCK_MONOTONIC, &t0);
   promoted = 0;
   /* A middle collection retains blocks sealed at the last full mark.
@@ -644,7 +677,7 @@ static void collect(int force_major) {
 int rt_gc_idle(i64 allocated) {
   int locked = rt_parallel;
   if (locked) rt_heap_lock();
-  int due = (i64)nursery - rt_alloc_left >= allocated;
+  int due = (i64)nursery - (rt_alloc_left + unused_credit()) >= allocated;
   if (due) collect(0);
   if (locked) rt_heap_unlock();
   return due;
@@ -657,6 +690,7 @@ i64 rt_gc_set_nursery(i64 bytes) {
   int locked = rt_parallel;
   if (locked) rt_heap_lock();
   i64 previous = fixed_nursery ? (i64)nursery : 0;
+  return_credit();
   i64 spent = (i64)nursery - rt_alloc_left;
   fixed_nursery = bytes != 0;
   nursery = fixed_nursery ? (u64)bytes : automatic_nursery();
@@ -683,7 +717,7 @@ void rt_gc_checkpoint(void) { checkpoint(0); }
 u64 rt_bytes_allocated(void) {
   int locked = rt_parallel;
   if (locked) rt_heap_lock();
-  u64 total = allocated_before_gc + (nursery - rt_alloc_left);
+  u64 total = allocated_before_gc + (nursery - (rt_alloc_left + unused_credit()));
   if (locked) rt_heap_unlock();
   return total;
 }
