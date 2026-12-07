@@ -1,4 +1,3 @@
-(declaim (notinline retained-vector))
 (defun retained-vector (index)
   (let ((vector (load-time-value (make-array 2 :initial-element 0))))
     (incf (aref vector index))
