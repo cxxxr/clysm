@@ -1714,7 +1714,7 @@ type, where the type of the value shows it holds), else NIL."
              ((ty-double-p (node-ty a))
               `(,@(cg-rep a :f64) (:f64.const 0) ,(ecase name (zerop :f64.eq) (plusp :f64.gt) (minusp :f64.lt))))
              ((ty-single-p (node-ty a))
-              `(,@(cg-rep a :f32) (:f32.const 0.0) ,(ecase name (zerop :f32.eq) (plusp :f32.gt) (minusp :f32.lt)))))
+              `(,@(cg-rep a :f32) (:f32.const 0.0) ,(ecase name (zerop :f32.eq) (plusp :f32.gt) (minusp :f32.lt))))
              (t (numeric-test-code node))))
       ((evenp oddp)
        (if (i32-arg-p a)
