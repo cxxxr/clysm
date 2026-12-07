@@ -1,6 +1,6 @@
 /* clysm-rt.h — the runtime of Clysm's native back end (native/wasm-c.lisp)
  *
- * A reference (R) is 0 (null), an i31 ((value << 1) | 1), the address of a
+ * A reference (R) is 0 (null), an odd immediate integer, the address of a
  * C function (a function reference), or the address of an object of the
  * heap: a header word (u32 type id, u32 the length of an array) and the
  * fields or elements.  See docs/NATIVE.md. */
@@ -148,8 +148,17 @@ R rt_alloc_slow(u32 tid, u64 size);
 static inline R rt_alloc_nz(u32 tid, u64 size) {
   if (RT_UNLIKELY(rt_parallel)) return rt_alloc_slow(tid, size);
   if (RT_LIKELY(size <= RT_MAX_SMALL)) {
-    u32 c = rt_cls_of[(size + 7) >> 3];
-    i64 cs = rt_cls_size[c];
+    /* Small structs have a constant size at the call site. The first
+     * seven classes are 16, 24, ..., 64 bytes. */
+    u32 c;
+    i64 cs;
+    if (__builtin_constant_p(size) && size <= 64) {
+      cs = size < 16 ? 16 : (size + 7) & ~(u64)7;
+      c = (u32)(cs - 16) / 8;
+    } else {
+      c = rt_cls_of[(size + 7) >> 3];
+      cs = rt_cls_size[c];
+    }
     char *p = rt_bump[c];
     if (RT_LIKELY(rt_alloc_left >= cs && p < rt_bump_end[c])) {
       rt_bump[c] = p + cs;
@@ -160,10 +169,29 @@ static inline R rt_alloc_nz(u32 tid, u64 size) {
   }
   return rt_alloc_slow(tid, size);
 }
+/* An i31 is zero-extended from 32 bits. Reserve the high bit of an odd
+ * word for an immutable signed 62-bit Lisp integer. Both representations
+ * are non-pointers to the collector. Larger integers keep their cells. */
+#define RT_WIDE_TAG (UINT64_C(1) << 63)
+#define RT_WIDE_P(v) (((v) & (RT_WIDE_TAG | 1)) == (RT_WIDE_TAG | 1))
+#define RT_IS_I31(v) (((v) & (RT_WIDE_TAG | 1)) == 1)
+
+static inline R rt_wide_integer(u32 tid, u64 x) {
+  if (x + (UINT64_C(1) << 61) < (UINT64_C(1) << 62))
+    return RT_WIDE_TAG | (x << 1) | 1;
+  R p = rt_alloc_nz(tid, 16);
+  RT_FLD(u64, p, 8) = x;
+  return p;
+}
+static inline u64 rt_wide_value(R v) {
+  return RT_WIDE_P(v) ? (u64)((i64)(v << 1) >> 2) : RT_FLD(u64, v, 8);
+}
+
 /* The write barrier: a reference stored into an old object O (one marked
  * by the last collection) marks the card of the place P (native/rt/gc.c:
  * an old object's references to young ones). */
-extern u8 *rt_cards;
+extern u8 *rt_cards, *rt_mature;
+#define RT_MATURE_P(o) (rt_mature[((o) - rt_heap_base) >> 16])
 extern u64 rt_ncards;
 extern R rt_heap_base;
 extern u64 *rt_markbits;
@@ -174,12 +202,21 @@ static inline int rt_old_p(R o) {
 }
 /* (V: the reference stored; an i31 or null needs no card) */
 static inline void rt_wb(R o, const void *p, R v) {
-  if (v && !(v & 1) && RT_UNLIKELY(rt_old_p(o))) __atomic_store_n(&rt_cards[((R)p - rt_heap_base) >> 9], 1, __ATOMIC_RELAXED);
+  if (v && !(v & 1) && RT_UNLIKELY(rt_old_p(o))) {
+    /* Function references outside the heap and already marked objects
+     * will never need to be discovered by a minor collection. */
+    if (((v - rt_heap_base) >> 9) < rt_ncards) {
+      u8 flags = RT_MATURE_P(o) ? 3 : 1;
+      if (!rt_old_p(v) || (flags == 3 && !RT_MATURE_P(v)))
+        __atomic_store_n(&rt_cards[((R)p - rt_heap_base) >> 9], flags, __ATOMIC_RELAXED);
+    }
+  }
 }
 static inline void rt_wb_range(R o, const void *p, u64 n) {
   if (!n || !rt_old_p(o)) return;
   u64 c0 = ((R)p - rt_heap_base) >> 9, c1 = ((R)p + n - 1 - rt_heap_base) >> 9;
-  for (; c0 <= c1; c0++) __atomic_store_n(&rt_cards[c0], 1, __ATOMIC_RELAXED);
+  u8 flags = RT_MATURE_P(o) ? 3 : 1;
+  for (; c0 <= c1; c0++) __atomic_store_n(&rt_cards[c0], flags, __ATOMIC_RELAXED);
 }
 /* (GLOBAL: the value field of the symbol SYM) */
 #define RT_BSTACK() RT_FLD(R, rt_local_roots[0], 16)

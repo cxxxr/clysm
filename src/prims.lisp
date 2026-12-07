@@ -93,6 +93,7 @@ operations can all be done after the leaves."
                            ((float-quotient-node-p n)
                             (list* n :fdiv (when alloc (list (new-local) (new-local :i64)))))
                            ((ty-int64-p (node-ty n)) (list* n :i64 (when alloc (list (new-local :i64)))))
+                           ((fused-u64-p n) (list* n :u64 (when alloc (list (new-local :i64)))))
                            (t (list* n :eqref (when alloc (list (new-local))))))
                      recs))
              (walk (n top)
@@ -114,7 +115,7 @@ operations can all be done after the leaves."
                `(,@(dual-b-code lv t) (:local.set ,(first locs))
                  (:local.get ,(dual-local lv)) (:local.set ,(second locs)))))
       (:fdiv (typed-float-divmod node :pair nil (cons (first locs) (second locs))))
-      (:i64 `(,@(cg-rep node :i64) (:local.set ,(first locs))))
+      ((:i64 :u64) `(,@(cg-rep node kind) (:local.set ,(first locs))))
       (:eqref `(,@(cg node) (:local.set ,(first locs)))))))
 
 (defun fused-mask-p (node)
@@ -150,7 +151,9 @@ an unsigned root an integer (FUSED-CODE).")
            ((:local.get ,e) (:ref.cast! :i31) :i31.get_s (:local.tee ,v)
             (:i32.const ,+char-tag+) :i32.add (:i32.const ,(* 2 +char-tag+)) :i32.ge_u (:br_if ,fail)
             (:local.get ,v) :i64.extend_i32_s)
-           ((:local.get ,e) (:call :low-i64) (:br_if ,fail))))))
+           ((:local.get ,e) (:ref.test :ibox)
+            (:if nil :i64 ((:local.get ,e) (:ref.cast! :ibox) (:struct.get :ibox 0))
+                 ((:local.get ,e) (:call :low-i64) (:br_if ,fail))))))))
 
 (defvar *hint-i64-decode* nil
   "True while the update of an integer accumulator is generated: its
@@ -270,6 +273,9 @@ branching to FAIL when that is not possible.  The leaves are taken from
                          ,(i64-low-decode-code `((:local.get ,(first locs))) fail)))
                   (dual-pair-i64-code (first locs) (second locs) fail)))
              (:i64 `((:local.get ,(first locs))))
+             (:u64 `(,@(unless wrap
+                         `((:local.get ,(first locs)) (:i64.const 0) :i64.lt_s (:br_if ,fail)))
+                     (:local.get ,(first locs))))
              (:eqref (cond ((not wrap) (i64-decode-code `((:local.get ,(first locs))) fail))
                            ((and (eq (car leaf) :const) (typep (second leaf) '(unsigned-byte 64)))
                             `((:i64.const ,(second leaf))))
@@ -301,7 +307,7 @@ branching to FAIL when that is not possible.  The leaves are taken from
            (ecase kind
              (:const (cg leaf))
              ((:dual :fdiv) (dual-materialize-code (first locs) (second locs)))
-             (:i64 `((:local.get ,(first locs)) ,@(box-rep-code :i64 (node-ty leaf))))
+             ((:i64 :u64) `((:local.get ,(first locs)) ,@(box-rep-code kind (node-ty leaf))))
              (:eqref `((:local.get ,(first locs)))))))))
 
 (defun fused-tree-node-p (node)
@@ -374,6 +380,7 @@ FAIL); NIL when the tree is not of that kind (*FUSED-REST* is then spent)."
                               t)))
              (:fdiv nil)
              (:i64 (values `((:local.get ,(first locs)) :f64.convert_i64_s) :int))
+             (:u64 (values `((:local.get ,(first locs)) :f64.convert_i64_u) :int))
              (:eqref (if (logtest (ty-bits (node-ty leaf)) +k-double+)
                          (values `((:local.get ,(first locs)) (:ref.test :double) :i32.eqz (:br_if ,fail)
                                    (:local.get ,(first locs)) (:ref.cast! :double) (:struct.get :double 0))
@@ -695,6 +702,21 @@ of them that push a value known to be a fixnum as its i32 followed by
       (values (mapcar #'cg args) nil)))
 
 (defun cg-prim (p args mv)
+  ;; A mask bounded to one unsigned word limits every bit of the result.
+  ;; OR and XOR have that same property when both inputs fit.
+  (when (and (member (prim-name p) '(logand logior logxor)) (= (length args) 2)
+             (not (every (lambda (n) (ty-int32-p (node-ty n))) args))
+             (every #'fused-int-node-p args)
+             (if (eq (prim-name p) 'logand)
+                 (some #'fused-u64-p args)
+                 (every #'fused-u64-p args)))
+    (return-from cg-prim
+      `(,@(low-word-code (first args)) ,@(low-word-code (second args))
+        ,(ecase (prim-name p) (logand :i64.and) (logior :i64.or) (logxor :i64.xor))
+        (:call :u64-int) ,@(when mv (mv-one)))))
+  (when (eq (prim-name p) 'clysm-sys::%c-call)
+    (return-from cg-prim
+      (append (funcall (prim-fn p) args :eqref) (when mv (mv-one)))))
   ;; (not x) / (null x): the test of X negated, as T or NIL (no T/NIL of X
   ;; in between when X is itself a test: (not (null x)), (not (< a b c)))
   (when (and (member (prim-name p) '(not null)) (= (length args) 1))
@@ -2212,22 +2234,21 @@ to the code (FUNCALL ARM J) for J; DEFAULT for any other value."
   '(:local.get 0) :i32.wrap_i64 '(:local.get 0) '(:i64.const 32) :i64.shr_u :i32.wrap_i64
   '(:array.new_fixed :limbs 2) '(:struct.new :bignum))
 
-(defhelper :int-i64 :e-l ((m (:ref :null :limbs)) (i :i32) (r :i64))
+(defhelper :int-i64 :e-l ((m (:ref :null :limbs)) (n :i32) (r :i64))
   '(:local.get 0) '(:ref.test :i31)
   '(:if nil nil ((:local.get 0) (:ref.cast! :i31) :i31.get_s :i64.extend_i32_s :return))
   '(:local.get 0) '(:ref.test :ibox)
   '(:if nil nil ((:local.get 0) (:ref.cast! :ibox) (:struct.get :ibox 0) :return))
   '(:local.get 0) '(:ref.cast! :bignum) '(:struct.get :bignum 1) '(:local.tee m) :ref.is_null
   '(:if nil nil ((:i64.const 0) :return))
-  '(:local.get m) :array.len '(:local.set i)
-  `(:block done nil
-     (:loop again nil
-       (:local.get i) :i32.eqz (:br_if done)
-       (:local.get i) (:i32.const 1) :i32.sub (:local.set i)
-       (:local.get r) (:i64.const ,+limb-bits+) :i64.shl
-       (:local.get m) (:local.get i) (:array.get :limbs) :i64.extend_i32_u :i64.or (:local.set r)
-       (:br again)))
-  '(:local.get 0) '(:call :big-sign)
+  '(:local.get m) :array.len '(:local.tee n) :i32.eqz
+  '(:if nil nil ((:i64.const 0) :return))
+  ;; Only two 32-bit limbs can contribute to the result modulo 2^64.
+  '(:local.get m) '(:i32.const 0) '(:array.get :limbs) :i64.extend_i32_u '(:local.set r)
+  '(:local.get n) '(:i32.const 1) :i32.gt_u
+  '(:if nil nil ((:local.get m) (:i32.const 1) (:array.get :limbs) :i64.extend_i32_u
+                 (:i64.const 32) :i64.shl (:local.get r) :i64.or (:local.set r)))
+  '(:local.get 0) '(:ref.cast! :bignum) '(:struct.get :bignum 0)
   '(:if nil :i64 ((:i64.const 0) (:local.get r) :i64.sub) ((:local.get r))))
 
 (defhelper :box-i32 :i-e ()
@@ -9211,6 +9232,12 @@ baseline compiler, which compiles IMAGE_LOAD, does not inline calls."
     (#\f :f32) (#\d :f64) (#\o :eqref)))
 
 (defun c-arg-code (c code)
+  ;; Both integer box constructors preserve the low 64 bits. A foreign
+  ;; integer argument consumes just those bits (also for a pointer).
+  (when (and (find c "cCsSiIlLp")
+             (member (car (last code)) '((:call :i64-int) (:call :u64-int)) :test #'equal))
+    (return-from c-arg-code
+      (append (butlast code) (when (find c "cCsSiI") '(:i32.wrap_i64)))))
   (ecase c
     ((#\c #\C #\s #\S #\i #\I) `(,@code (:call :int-i64) :i32.wrap_i64))
     ((#\l #\L #\p) `(,@code (:call :int-i64)))
@@ -9221,13 +9248,39 @@ baseline compiler, which compiles IMAGE_LOAD, does not inline calls."
 (defun c-result-code (c)
   (ecase c
     (#\v (nil-code))
-    ((#\c #\s #\i) '(:i64.extend_i32_s (:call :i64-int)))
-    ((#\C #\S #\I) '(:i64.extend_i32_u (:call :i64-int)))
+    ((#\c #\C #\s #\S) '(:ref.i31))
+    (#\i '(:i64.extend_i32_s (:call :i64-int)))
+    (#\I '(:i64.extend_i32_u (:call :i64-int)))
     (#\l '((:call :i64-int)))
     ((#\L #\p) '((:call :u64-int)))
     (#\f '((:struct.new :single)))
     (#\d '((:struct.new :double)))
     (#\o nil)))
+
+(defun c-arg-node-code (c node)
+  ;; Keep integer arguments in machine registers through the call. Object
+  ;; arguments still pass the original Lisp reference.
+  (cond ((and (find c "cCsSiIlLp") (low-word-operation node))
+         (append (low-word-code node) (when (find c "cCsSiI") '(:i32.wrap_i64))))
+        ((and (find c "cCsSiI") (ty-int32-p (node-ty node))) (cg-rep node :i32))
+        ((and (find c "cCsSiIlLp") (ty-int64-p (node-ty node)))
+         (append (cg-rep node :i64) (when (find c "cCsSiI") '(:i32.wrap_i64))))
+        (t (c-arg-code c (cg node)))))
+
+(defun c-call-code (module field sig pointer letters r argv rep)
+  ;; With no REP the caller already generated boxed argument code.
+  ;; For integer consumers leave the foreign result unboxed as well.
+  (when (and (member rep '(:i32 :i64)) (not (find r "cCsSiIlLp")))
+    (return-from c-call-code nil))
+  (let ((import (c-import module field sig pointer)))
+    `(,@(loop for c in letters for a in argv
+             append (if rep (c-arg-node-code c a) (c-arg-code c a)))
+      (:call ,import)
+      ,@(case rep
+          (:i32 (when (find r "lLp") '(:i32.wrap_i64)))
+          (:i64 (cond ((find r "csi") '(:i64.extend_i32_s))
+                      ((find r "CSI") '(:i64.extend_i32_u))))
+          (otherwise (c-result-code r))))))
 
 (defun c-import (module field sig &optional pointer)
   "The name of the import of MODULE/FIELD of the C signature SIG (added to
@@ -9257,14 +9310,18 @@ address of the function."
   (multiple-value-bind (r params) (c-sig-parts sig)
     (unless (= (length args) (+ (length params) (if pointer 1 0)))
       (error "~A takes ~D arguments (~A), not ~D" field (length params) sig (length args)))
-    `(:prim ,(make-prim :name 'clysm-sys::%c-call :nargs (length args) :kind :value
-                        :fn (lambda (argv)
-                              (let ((import (c-import module field sig pointer)))
-                                `(,@(when pointer (c-arg-code #\p (pop argv)))
-                                  ,@(loop for c in params for code in argv append (c-arg-code c code))
-                                  (:call ,import)
-                                  ,@(c-result-code r)))))
-            ,@(convert-args args env))))
+    (let* ((letters (if pointer (cons #\p params) params))
+           (prim (make-prim
+                  :name 'clysm-sys::%c-call :nargs (length args) :kind :value
+                  :fn (lambda (argv &optional rep)
+                        (c-call-code module field sig pointer letters r argv rep))))
+           (node `(:prim ,prim ,@(convert-args args env)))
+           (width (case (char-downcase r) (#\c 8) (#\s 16) (#\i 32) (#\l 64))))
+      ;; The C signature guarantees this range even at high safety. Let
+      ;; arithmetic and comparisons using the result see that guarantee.
+      (if width
+          `(:the (,(if (upper-case-p r) 'unsigned-byte 'signed-byte) ,width) ,node)
+          node))))
 
 (defnative clysm-sys::%c-call (form env)
   (destructuring-bind (name sig &rest args) (rest form)

@@ -17,7 +17,7 @@
  * barrier RT_WB of clysm-rt.h: struct.set, array.set, array.fill,
  * array.copy), and does not trace old objects again; it frees the cells
  * not marked.  A major collection clears the bits first.  Minor ones come
- * after each CLYSM_NURSERY_MB (64) of allocation, a major one when the old
+ * after the nursery allocation budget is spent, a major one when the old
  * objects have grown by max(CLYSM_GC_MB (64), the live size of the last
  * major collection). */
 #include "clysm-rt.h"
@@ -41,6 +41,9 @@ R rt_heap_base;
 /* the cards (512 octets) written since the last collection, and the mark
  * bits (a u64 for each 1024 octets) */
 u8 *rt_cards;
+u8 *rt_mature;
+static u64 mature_bytes;
+static unsigned middle_count;
 u64 rt_ncards;
 u64 *rt_markbits;
 #define markbits rt_markbits
@@ -74,12 +77,14 @@ static char *cursor[NCLS];
 i64 rt_alloc_left = 64 << 20;
 
 static u64 nursery = 64u << 20;      /* allocation between minor collections */
+static int fixed_nursery;
 static u64 major_min = 64u << 20;    /* growth of the old objects for a major one */
 static u64 major_threshold = 64u << 20;
 static u64 live_bytes;               /* marked after the last collection */
 static u64 old_at_major;             /* live after the last major collection */
 static u64 promoted;                 /* octets marked by this collection */
 static u64 rt_minor_count;
+static u64 allocated_before_gc;
 static u32 sweep_list[64];             /* the unswept blocks of each class */
 static int verbose;
 u64 rt_gc_count;
@@ -107,10 +112,15 @@ void rt_gc_init(void) {
   u64 size = gb << 30;
   heap = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
   if (heap == MAP_FAILED) { perror("clysm: reserving the heap"); exit(3); }
+#ifdef MADV_HUGEPAGE
+  madvise(heap, size, MADV_HUGEPAGE);
+#endif
   heap_blocks_max = size >> BLOCK_SHIFT;
   blocks = mmap(NULL, heap_blocks_max * sizeof(Block), PROT_READ | PROT_WRITE,
                 MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
   if (blocks == MAP_FAILED) { perror("clysm: reserving the heap"); exit(3); }
+  rt_mature = mmap(NULL, heap_blocks_max, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+  if (rt_mature == MAP_FAILED) { perror("clysm: reserving generation map"); exit(3); }
   rt_heap_base = (R)heap;
   rt_ncards = size >> 9;
   rt_cards = mmap(NULL, rt_ncards, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
@@ -125,7 +135,10 @@ void rt_gc_init(void) {
   if (t) major_min = strtoull(t, NULL, 10) << 20;
   major_threshold = major_min;
   const char *ny = getenv("CLYSM_NURSERY_MB");
-  if (ny) nursery = strtoull(ny, NULL, 10) << 20;
+  if (ny) {
+    nursery = strtoull(ny, NULL, 10) << 20;
+    fixed_nursery = 1;
+  }
   if (nursery == 0) nursery = 1 << 20;
   rt_alloc_left = (i64)nursery;
   for (u32 k = 0; k < NCLS; k++) sweep_list[k] = cur_block[k] = UINT32_MAX;
@@ -137,18 +150,18 @@ static u32 new_block(void) {
     free_blocks = blocks[b].next_free;
     return b;
   }
-  if (nblocks >= heap_blocks_max) rt_trap("heap exhausted");
+  if (nblocks >= heap_blocks_max) return UINT32_MAX;
   return nblocks++;
 }
 
 static char *block_addr(u32 b) { return heap + ((u64)b << BLOCK_SHIFT); }
 
-static void collect(void);
+static void collect(int force_major);
 
 static inline int marked(R o);
 
 /* the next run of free cells of class C in bump[c]..bump_end[c] */
-static void next_run(u32 c) {
+static int next_run(u32 c) {
   u32 size = cls_size[c];
   for (;;) {
     u32 b = cur_block[c];
@@ -160,7 +173,7 @@ static void next_run(u32 c) {
         char *q = p + size;
         while (q < end && !marked((R)q)) q += size;
         bump[c] = p; bump_end[c] = q; cursor[c] = q;
-        return;
+        return 1;
       }
       /* the block used up: each free cell of it handed out */
       blocks[b].unswept = 0;
@@ -172,9 +185,16 @@ static void next_run(u32 c) {
       sweep_list[c] = blocks[b].next_sweep;
     } else {
       b = new_block();
+      if (b == UINT32_MAX) return 0;
       blocks[b].kind = B_SMALL;
       blocks[b].cls = (u8)c;
       blocks[b].unswept = 1;
+      /* A free block has no marked cells. Hand out the whole run, but
+       * keep it unswept: unused cells may still have stale headers. */
+      cur_block[c] = b;
+      bump[c] = block_addr(b);
+      bump_end[c] = cursor[c] = bump[c] + (BLOCK_SIZE / size) * size;
+      return 1;
     }
     cur_block[c] = b;
     cursor[c] = block_addr(b);
@@ -183,27 +203,27 @@ static void next_run(u32 c) {
 
 static R alloc_large(u64 size) {
   u32 n = (u32)((size + BLOCK_SIZE - 1) >> BLOCK_SHIFT);
-  /* a run of N free blocks below the high water, else above it */
-  u32 run = 0, b0 = 0;
-  for (u32 b = 0; b < nblocks; b++) {
-    if (blocks[b].kind == B_FREE) {
-      if (run == 0) b0 = b;
-      if (++run == n) goto found;
-    } else run = 0;
+  /* Sweep links free blocks in ascending order. Look only at that
+   * list and unlink the first contiguous run that fits. */
+  u32 b0;
+  for (u32 *link = &free_blocks; *link != UINT32_MAX;) {
+    b0 = *link;
+    u32 last = b0;
+    while (last - b0 + 1 < n && blocks[last].next_free == last + 1) last++;
+    if (last + 1 == nblocks && (u64)b0 + n <= heap_blocks_max) {
+      *link = UINT32_MAX;
+      nblocks = b0 + n;
+      goto take;
+    }
+    if (last - b0 + 1 == n) {
+      *link = blocks[last].next_free;
+      goto take;
+    }
+    link = &blocks[last].next_free;
   }
-  if (nblocks + n > heap_blocks_max) rt_trap("heap exhausted");
+  if ((u64)nblocks + n > heap_blocks_max) return 0;
   b0 = nblocks;
   nblocks += n;
-  goto take;
-found:
-  /* unlink the run's blocks from the list of free blocks */
-  {
-    u32 *prev = &free_blocks;
-    while (*prev != UINT32_MAX) {
-      u32 b = *prev;
-      if (b >= b0 && b < b0 + n) *prev = blocks[b].next_free; else prev = &blocks[b].next_free;
-    }
-  }
 take:
   blocks[b0].kind = B_LARGE;
   blocks[b0].span = n;
@@ -214,20 +234,32 @@ take:
 }
 
 /* a cell of SIZE bytes, zeroed if ZERO */
-static inline char *alloc_cell(u64 size, int zero) {
-  if (RT_UNLIKELY(size < 16)) size = 16;
-  if (RT_UNLIKELY(rt_alloc_left < 0)) collect();
+static inline char *try_alloc_cell(u64 size, int zero) {
   char *p;
   if (RT_LIKELY(size <= MAX_SMALL)) {
     u32 c = cls_of[(size + 7) >> 3];
+    if (bump[c] >= bump_end[c] && !next_run(c)) return NULL;
     rt_alloc_left -= cls_size[c];
-    if (bump[c] >= bump_end[c]) next_run(c);
     p = bump[c];
     bump[c] += cls_size[c];
     if (zero) memset(p, 0, cls_size[c]);
   } else {
-    rt_alloc_left -= (i64)size;
     p = (char *)alloc_large(size);
+    if (p) rt_alloc_left -= (i64)size;
+  }
+  return p;
+}
+
+static char *alloc_cell(u64 size, int zero) {
+  if (size < 16) size = 16;
+  if (rt_alloc_left < 0) collect(0);
+  char *p = try_alloc_cell(size, zero);
+  if (!p) {
+    /* Old objects can die before the growth trigger requests a major
+     * collection. Reclaim them before failing a bounded heap. */
+    collect(1);
+    p = try_alloc_cell(size, zero);
+    if (!p) rt_trap("heap exhausted");
   }
   return p;
 }
@@ -354,19 +386,41 @@ static void trace(R o, u32 lo, u32 hi) {
 }
 
 static void drain(void) {
-  while (msp) trace(mstack[--msp], 0, UINT32_MAX);
+  /* Overlap cache misses on unrelated objects. Copy before tracing:
+   * newly discovered references can grow or relocate the mark stack. */
+  R batch[32];
+  while (msp) {
+    u32 n = msp < 32 ? (u32)msp : 32;
+    msp -= n;
+    for (u32 i = 0; i < n; i++) {
+      batch[i] = mstack[msp + i];
+      __builtin_prefetch((void *)batch[i], 0, 1);
+    }
+    for (u32 i = 0; i < n; i++) trace(batch[i], 0, UINT32_MAX);
+  }
+}
+
+/* For an array, only the elements on the dirty card can have changed.
+ * Structs and exceptions are traced in full by trace. */
+static void trace_card(R o, char *cs, char *ce) {
+  char *data = (char *)o + 8;
+  u64 lo = cs > data ? (u64)(cs - data) / 8 : 0;
+  u64 hi = (u64)(ce - data + 7) / 8;
+  if (lo < UINT32_MAX) trace(o, (u32)lo, hi < UINT32_MAX ? (u32)hi : UINT32_MAX);
 }
 
 /* minor collections: the old objects on the cards written trace their
  * references */
-static void scan_cards(void) {
+static void scan_cards(int middle) {
   u64 ncards = (u64)nblocks << (BLOCK_SHIFT - 9);
   u64 *cw = (u64 *)rt_cards;
   for (u64 wi = 0; wi < ncards / 8; wi++) {
-    if (!cw[wi]) continue;
+    u64 wanted = middle ? UINT64_C(0x0202020202020202) : UINT64_C(0x0101010101010101);
+    if (!(cw[wi] & wanted)) continue;
     for (u64 ci = wi * 8; ci < wi * 8 + 8; ci++) {
-      if (!rt_cards[ci]) continue;
-      rt_cards[ci] = 0;
+      u8 flags = rt_cards[ci];
+      if (!(flags & (middle ? 2 : 1))) continue;
+      rt_cards[ci] = flags & 2;
       u32 b = (u32)(ci >> (BLOCK_SHIFT - 9));
       Block *bl = &blocks[b];
       char *cs = heap + (ci << 9), *ce = cs + 512;
@@ -378,19 +432,17 @@ static void scan_cards(void) {
         /* the cell that starts before the card, then those that start on
          * it, if a mark bit of the card is set (young objects: none) */
         if (p < cs) {
-          if (p < end && *(u32 *)p && marked((R)p)) trace((R)p, 0, UINT32_MAX);
+          if (p < end && *(u32 *)p && marked((R)p)) trace_card((R)p, cs, ce);
           p += size;
         }
         u64 coff = (u64)(cs - heap);
         if (!((markbits[coff >> 10] >> ((coff >> 4) & 63)) & 0xFFFFFFFFu)) continue;
         for (; p < ce && p < end; p += size)
-          if (*(u32 *)p && marked((R)p)) trace((R)p, 0, UINT32_MAX);
+          if (*(u32 *)p && marked((R)p)) trace_card((R)p, cs, ce);
       } else if (bl->kind == B_LARGE || bl->kind == B_TAIL) {
         R o = (R)block_addr(bl->kind == B_TAIL ? bl->head : b);
         if (!*(u32 *)o || !marked(o)) continue;
-        /* (an array: the elements on the card) */
-        i64 lo = ((i64)(cs - (char *)o) - 8) / 8, hi = ((i64)(ce - (char *)o) - 8 + 7) / 8;
-        trace(o, lo < 0 ? 0 : (u32)lo, hi < 0 ? 0 : (u32)hi);
+        trace_card(o, cs, ce);
       }
     }
   }
@@ -421,11 +473,12 @@ __attribute__((noinline)) static void mark_roots(void) {
  * and one with every cell marked is not looked at.
  * ------------------------------------------------------------------ */
 
-static void sweep(void) {
+static void sweep(int keep_mature) {
   for (u32 c = 0; c < NCLS; c++) sweep_list[c] = cur_block[c] = UINT32_MAX;
   free_blocks = UINT32_MAX;
-  live_bytes = 0;
+  live_bytes = keep_mature ? mature_bytes : 0;
   for (u32 b = nblocks; b-- > 0;) {
+    if (keep_mature && rt_mature[b]) continue;
     Block *bl = &blocks[b];
     char *start = block_addr(b);
     switch (bl->kind) {
@@ -446,8 +499,10 @@ static void sweep(void) {
       if (bl->live == ncells) { bl->unswept = 0; break; }
       /* its free cells handed out when its class needs cells */
       bl->unswept = 1;
-      bl->next_sweep = sweep_list[bl->cls];
-      sweep_list[bl->cls] = b;
+      if (!rt_mature[b]) {
+        bl->next_sweep = sweep_list[bl->cls];
+        sweep_list[bl->cls] = b;
+      }
       break;
     }
     case B_TAIL: break;
@@ -480,8 +535,9 @@ static void sweep(void) {
 
 /* before a major collection clears the marks: the free cells of the
  * blocks not swept given the header 0 (they would look live to find_object) */
-static void finish_sweeping(void) {
+static void finish_sweeping(int keep_mature) {
   for (u32 b = 0; b < nblocks; b++) {
+    if (keep_mature && rt_mature[b]) continue;
     Block *bl = &blocks[b];
     if (bl->kind != B_SMALL || !bl->unswept) continue;
     u32 c = bl->cls, size = cls_size[c];
@@ -495,23 +551,55 @@ static void finish_sweeping(void) {
 
 void rt_flush_output(void);
 
-static void collect_(int major) {
+static u64 automatic_nursery(void) {
+  u64 bytes = live_bytes / 4;
+  if (bytes < (64u << 20)) bytes = 64u << 20;
+  if (bytes > (512u << 20)) bytes = 512u << 20;
+  return bytes;
+}
+
+static void collect_(int major, int force_full, int checkpoint) {
   struct timespec t0, t1;
+  allocated_before_gc += nursery - rt_alloc_left;
   if (verbose) clock_gettime(CLOCK_MONOTONIC, &t0);
   promoted = 0;
+  /* A middle collection retains blocks sealed at the last full mark.
+   * Their outgoing references are covered by persistent cards. */
+  int middle = major && mature_bytes && !force_full && (checkpoint || (middle_count < 4
+               && live_bytes - mature_bytes < mature_bytes));
   if (major) {
-    finish_sweeping();
-    memset(markbits, 0, (u64)nblocks << (BLOCK_SHIFT - 7));
-    memset(rt_cards, 0, (u64)nblocks << (BLOCK_SHIFT - 9));
-    for (u32 b = 0; b < nblocks; b++) blocks[b].live = 0;
+    finish_sweeping(middle);
+    if (middle) {
+      for (u32 b = 0; b < nblocks; b++) {
+        if (rt_mature[b]) continue;
+        memset(&markbits[(u64)b << (BLOCK_SHIFT - 10)], 0, BLOCK_SIZE >> 7);
+        blocks[b].live = 0;
+      }
+      scan_cards(1);
+    } else {
+      memset(rt_mature, 0, nblocks);
+      memset(markbits, 0, (u64)nblocks << (BLOCK_SHIFT - 7));
+      memset(rt_cards, 0, (u64)nblocks << (BLOCK_SHIFT - 9));
+      for (u32 b = 0; b < nblocks; b++) blocks[b].live = 0;
+    }
   } else {
-    scan_cards();
+    scan_cards(0);
   }
   struct timespec ta, tb, tc;
   if (verbose) clock_gettime(CLOCK_MONOTONIC, &ta);
   mark_roots();
   if (verbose) clock_gettime(CLOCK_MONOTONIC, &tb);
-  sweep();
+  if (major && !middle) {
+    mature_bytes = checkpoint ? promoted : 0;
+    middle_count = 0;
+    if (mature_bytes) {
+      for (u32 b = 0; b < nblocks; b++)
+        rt_mature[b] = blocks[b].kind == B_TAIL ? blocks[blocks[b].head].live != 0
+                       : blocks[b].kind != B_FREE && blocks[b].live != 0;
+    }
+  }
+  if (middle) middle_count++;
+  sweep(!major || middle);
   if (verbose) {
     clock_gettime(CLOCK_MONOTONIC, &tc);
     fprintf(stderr, ";; phases: cards %.2f roots %.2f sweep %.2f ms (%u ref globals)\n",
@@ -522,24 +610,29 @@ static void collect_(int major) {
   if (major) {
     rt_gc_count++;
     old_at_major = live_bytes;
-    major_threshold = live_bytes > major_min ? live_bytes : major_min;
+    u64 growth = live_bytes - mature_bytes;
+    if (mature_bytes && growth < (512u << 20)) growth = 512u << 20;
+    major_threshold = growth > major_min ? growth : major_min;
   } else {
     rt_minor_count++;
   }
+  /* Amortize scanning roots and dirty cards on a large retained heap.
+   * Limit the extra headroom and preserve an explicit latency budget. */
+  if (!fixed_nursery) nursery = automatic_nursery();
   rt_alloc_left = (i64)nursery;
   if (verbose) {
     clock_gettime(CLOCK_MONOTONIC, &t1);
     fprintf(stderr, ";; gc %s %llu: %llu MB live, %llu KB marked, %u blocks, %.2f ms\n",
-            major ? "major" : "minor", (unsigned long long)(major ? rt_gc_count : rt_minor_count),
+            middle ? "middle" : major ? "major" : "minor", (unsigned long long)(major ? rt_gc_count : rt_minor_count),
             (unsigned long long)(live_bytes >> 20), (unsigned long long)(promoted >> 10), nblocks,
             (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6);
   }
 }
 
-static void collect(void) {
+static void collect(int force_major) {
   /* a major collection when the old objects have grown enough */
   rt_stop_world();
-  collect_(live_bytes > old_at_major + major_threshold);
+  collect_(force_major || live_bytes > old_at_major + major_threshold, force_major, 0);
   rt_start_world();
 }
 
@@ -552,16 +645,52 @@ int rt_gc_idle(i64 allocated) {
   int locked = rt_parallel;
   if (locked) rt_heap_lock();
   int due = (i64)nursery - rt_alloc_left >= allocated;
-  if (due) collect();
+  if (due) collect(0);
   if (locked) rt_heap_unlock();
   return due;
+}
+
+/* Preserve outstanding allocation charges while changing the interval.
+ * Zero restores automatic sizing; return the previous explicit interval. */
+i64 rt_gc_set_nursery(i64 bytes) {
+  if (bytes < 0) rt_trap("negative nursery size");
+  int locked = rt_parallel;
+  if (locked) rt_heap_lock();
+  i64 previous = fixed_nursery ? (i64)nursery : 0;
+  i64 spent = (i64)nursery - rt_alloc_left;
+  fixed_nursery = bytes != 0;
+  nursery = fixed_nursery ? (u64)bytes : automatic_nursery();
+  rt_alloc_left = (i64)nursery - spent;
+  if (locked) rt_heap_unlock();
+  return previous;
+}
+
+/* Trace the unsealed heap and references from sealed objects at a
+ * lifetime boundary. Every escaping object keeps its existing address. */
+static void checkpoint(int replace_snapshot) {
+  int locked = rt_parallel;
+  if (locked) rt_heap_lock();
+  rt_stop_world();
+  collect_(1, replace_snapshot, 1);
+  rt_start_world();
+  if (locked) rt_heap_unlock();
+}
+
+void rt_gc_snapshot(void) { checkpoint(1); }
+void rt_gc_checkpoint(void) { checkpoint(0); }
+
+/* Total bytes charged to the heap allocator, including reclaimed cells. */
+u64 rt_bytes_allocated(void) {
+  int locked = rt_parallel;
+  if (locked) rt_heap_lock();
+  u64 total = allocated_before_gc + (nursery - rt_alloc_left);
+  if (locked) rt_heap_unlock();
+  return total;
 }
 
 void rt_gc(void) {
   int locked = rt_parallel;
   if (locked) rt_heap_lock();
-  rt_stop_world();
-  collect_(1);
-  rt_start_world();
+  collect(1);
   if (locked) rt_heap_unlock();
 }

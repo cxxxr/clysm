@@ -1,0 +1,683 @@
+diff --git a/src/cli/main.lisp b/src/cli/main.lisp
+index c4c1491..c257a2a 100644
+--- a/src/cli/main.lisp
++++ b/src/cli/main.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/cli/main
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:nicknames #:alien)
+   (:import-from #:alien/src/shared/package #:*import-arena* #:fx+ #:generic-arithmetic #:invalid-declaration
+     #:kernel-error #:kernel-error-message #:unsupported-export)
+@@ -195,6 +196,8 @@ declarations that take longer than this many seconds.")
+ (defun set-nursery-size (bytes)
+   "Set the GC nursery size and keep the pending trigger consistent with it."
+   (declare (type (and fixnum unsigned-byte) bytes) (optimize (space 1)))
++  #+clysm (progn bytes nil)
++  #-clysm
+   (sb-sys:without-gcing
+     (let ((old (the (and fixnum unsigned-byte) (sb-ext:bytes-consed-between-gcs))))
+       (unless (= bytes old)
+@@ -413,14 +416,17 @@ declarations that take longer than this many seconds.")
+ 
+ (defun tune-gc ()
+   "Set the nursery and generation thresholds used during checking."
++  #-clysm (progn
+   (set-nursery-size (* 512 1024 1024))
+   (setf (sb-ext:generation-bytes-consed-between-gcs 1) (* 8 1024 1024 1024))
+   (ignore-errors
+-   (setf (sb-alien:extern-alien "small_generation_limit" sb-alien:char) 7)))
++   (setf (sb-alien:extern-alien "small_generation_limit" sb-alien:char) 7))))
+ 
+ (defun call-with-tuned-gc (fn)
+   "Call FN with the settings of TUNE-GC, then restore the previous ones."
+   (declare (function fn))
++  #+clysm (funcall fn)
++  #-clysm
+   (let ((nursery (sb-ext:bytes-consed-between-gcs))
+         (gen1 (sb-ext:generation-bytes-consed-between-gcs 1))
+         (limit (ignore-errors (sb-alien:extern-alien "small_generation_limit" sb-alien:char))))
+@@ -438,7 +444,7 @@ declarations that take longer than this many seconds.")
+   ;; User-space mapping addresses and lengths fit a fixnum on supported targets.
+   (declare (ignorable start length) (type (and fixnum unsigned-byte) start length)
+            (optimize (space 1)))
+-  #+linux
++  #+(and linux (not clysm))
+   (let* ((mask (1- (ash 1 21)))
+          (lo (logandc2 (the fixnum (+ start mask)) mask))
+          (hi (logandc2 (the fixnum (+ start length)) mask)))
+@@ -556,7 +562,7 @@ Rejections, progress and a summary are printed to *ERROR-OUTPUT*.
+           result)
+         (run))))
+ 
+-(defun main (&optional (args (uiop:command-line-arguments)))
++(defun main (&optional (args #-clysm (uiop:command-line-arguments) #+clysm sys::*posix-argv*))
+   "Configure and run a CLI check, then exit with its verdict."
+   (multiple-value-bind (file only limit skip verbose profile mode) (parse-options args)
+     (init-cli-diagnostics)
+diff --git a/src/compat/clysm.lisp b/src/compat/clysm.lisp
+new file mode 100644
+index 0000000..7f7049a
+--- /dev/null
++++ b/src/compat/clysm.lisp
+@@ -0,0 +1,254 @@
++;;;; Clysm compatibility layer for alien (only read under #+clysm).
++;;;;
++;;;; alien is written for SBCL: it names SBCL's internal packages directly
++;;;; and assumes SBCL's 63-bit fixnums.  This file gives the SBCL operators
++;;;; alien uses portable or Clysm-native definitions, so that the checking
++;;;; code itself is unchanged:
++;;;;
++;;;;  - FIXNUM, MOST-POSITIVE-FIXNUM, MOST-NEGATIVE-FIXNUM are shadowed in
++;;;;    every alien package by SBCL's x86-64 values ((signed-byte 63)):
++;;;;    Clysm's own fixnums have 30 bits, and alien packs hashes and flags
++;;;;    into 59-bit words declared FIXNUM (at safety 0, where Clysm trusts
++;;;;    the declaration).
++;;;;  - Arenas are no-ops: everything is allocated in the ordinary heap and
++;;;;    left to Clysm's collector.
++;;;;  - GC tuning, profiling and huge-page advice are dropped.
++;;;;  - A system-area pointer is a machine address (an integer), read with
++;;;;    Clysm's C loads (sys::%c-op "load"); objects do not move in the native
++;;;;    heap, so pinning is a no-op.
++
++(defpackage #:alien/src/compat/clysm
++  (:use #:common-lisp)
++  (:shadow #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
++  (:export #:fixnum #:most-positive-fixnum #:most-negative-fixnum))
++
++(in-package #:alien/src/compat/clysm)
++
++(deftype fixnum () '(signed-byte 63))
++(defconstant most-positive-fixnum (1- (ash 1 62)))
++(defconstant most-negative-fixnum (- (ash 1 62)))
++
++(eval-when (:compile-toplevel :load-toplevel :execute)
++  ;; alien's fast NDJSON reader is #+little-endian; Clysm runs on x86-64
++  ;; and arm64 only.
++  (pushnew :little-endian *features*)
++  (flet ((pkg (name &rest symbols)
++           (let ((p (or (find-package name) (make-package name :use '()))))
++             (dolist (s symbols) (export (intern (string s) p) p)))))
++    (pkg "SB-EXT" '#:always-bound '#:maybe-inline '#:freeze-type '#:muffle-conditions
++         '#:compiler-note '#:truly-the '#:defglobal '#:define-load-time-global '#:word
++         '#:most-positive-word '#:octets-to-string '#:string-to-octets '#:exit
++         '#:bytes-consed-between-gcs '#:generation-bytes-consed-between-gcs
++         '#:get-bytes-consed '#:*gc-run-time* '#:gc '#:gc-logfile '#:dynamic-space-size)
++    (pkg "SB-SYS" '#:sap+ '#:sap- '#:sap< '#:sap-ref-8 '#:sap-ref-16 '#:sap-ref-32
++         '#:sap-ref-64 '#:sap-ref-word '#:sap-int '#:int-sap '#:vector-sap
++         '#:system-area-pointer '#:with-pinned-objects '#:without-gcing
++         '#:interactive-interrupt)
++    (pkg "SB-VM" '#:arena '#:arena-p '#:new-arena '#:destroy-arena '#:rewind-arena
++         '#:with-arena '#:without-arena '#:switch-to-arena '#:unuse-arena
++         '#:thread-current-arena '#:in-same-arena '#:arena-bytes-used
++         '#:n-word-bytes '#:n-lowtag-bits '#:other-pointer-lowtag
++         '#:vector-data-offset '#:dynamic-space-start)
++    (pkg "SB-KERNEL" '#:get-lisp-obj-address '#:count-trailing-zeros '#:dynamic-usage)
++    (pkg "SB-UNIX" '#:clock-gettime '#:clock-monotonic '#:unix-getpid)
++    (pkg "SB-SPROF" '#:with-profiling '#:report)))
++
++;;; ------------------------------------------------------------------
++;;; SB-EXT
++
++(declaim (declaration sb-ext:always-bound sb-ext:freeze-type sb-ext:muffle-conditions
++                      sb-ext:maybe-inline))
++
++(deftype sb-ext:word () '(unsigned-byte 64))
++(defconstant sb-ext:most-positive-word (1- (ash 1 64)))
++
++(defmacro sb-ext:truly-the (type form) `(the ,type ,form))
++
++(defmacro sb-ext:define-load-time-global (name value &optional doc)
++  (declare (ignore doc))
++  `(defvar ,name ,value))
++
++(defmacro sb-ext:defglobal (name value &optional doc)
++  (declare (ignore doc))
++  `(defvar ,name ,value))
++
++(defun sb-ext:exit (&key (code 0) abort)
++  (sys:exit :code code :abort abort))
++
++(defun sb-ext:bytes-consed-between-gcs () (* 512 1024 1024))
++(defun (setf sb-ext:bytes-consed-between-gcs) (v) v)
++(defun sb-ext:generation-bytes-consed-between-gcs (g) (declare (ignore g)) 0)
++(defun (setf sb-ext:generation-bytes-consed-between-gcs) (v g) (declare (ignore g)) v)
++(defun sb-ext:get-bytes-consed () (sys::%c-call "rt_bytes_allocated" "L()"))
++(defvar sb-ext:*gc-run-time* 0)
++(defun sb-ext:gc (&key full) (declare (ignore full)) nil)
++(defun sb-ext:gc-logfile () nil)
++(defun (setf sb-ext:gc-logfile) (v) v)
++(defun sb-ext:dynamic-space-size () 0)
++
++;;; UTF-8 (strict enough for well-formed exports: Lean writes valid UTF-8).
++
++(defun sb-ext:octets-to-string (octets &key (start 0) end (external-format :utf-8))
++  (declare (ignore external-format)
++           (type (simple-array (unsigned-byte 8) (*)) octets))
++  (let* ((end (or end (length octets)))
++         (out (make-string (- end start)))
++         (k 0) (i start))
++    (declare (type (integer 0 #.(ash 1 40)) k i end))
++    (loop while (< i end)
++          do (let ((b (aref octets i)))
++               (multiple-value-bind (code n)
++                   (cond ((< b #x80) (values b 1))
++                         ((< b #xE0) (values (logior (ash (logand b #x1F) 6)
++                                                     (logand (aref octets (+ i 1)) #x3F))
++                                             2))
++                         ((< b #xF0) (values (logior (ash (logand b #x0F) 12)
++                                                     (ash (logand (aref octets (+ i 1)) #x3F) 6)
++                                                     (logand (aref octets (+ i 2)) #x3F))
++                                             3))
++                         (t (values (logior (ash (logand b #x07) 18)
++                                            (ash (logand (aref octets (+ i 1)) #x3F) 12)
++                                            (ash (logand (aref octets (+ i 2)) #x3F) 6)
++                                            (logand (aref octets (+ i 3)) #x3F))
++                                    4)))
++                 (setf (char out k) (code-char code))
++                 (incf k)
++                 (incf i n))))
++    (subseq out 0 k)))
++
++(defun sb-ext:string-to-octets (string &key (external-format :utf-8) (start 0) end)
++  (declare (ignore external-format))
++  (let* ((end (or end (length string)))
++         (out (make-array (* 4 (- end start)) :element-type '(unsigned-byte 8)))
++         (k 0))
++    (loop for i from start below end
++          do (let ((c (char-code (char string i))))
++               (cond ((< c #x80) (setf (aref out k) c) (incf k))
++                     ((< c #x800)
++                      (setf (aref out k) (logior #xC0 (ash c -6))
++                            (aref out (+ k 1)) (logior #x80 (logand c #x3F)))
++                      (incf k 2))
++                     ((< c #x10000)
++                      (setf (aref out k) (logior #xE0 (ash c -12))
++                            (aref out (+ k 1)) (logior #x80 (logand (ash c -6) #x3F))
++                            (aref out (+ k 2)) (logior #x80 (logand c #x3F)))
++                      (incf k 3))
++                     (t
++                      (setf (aref out k) (logior #xF0 (ash c -18))
++                            (aref out (+ k 1)) (logior #x80 (logand (ash c -12) #x3F))
++                            (aref out (+ k 2)) (logior #x80 (logand (ash c -6) #x3F))
++                            (aref out (+ k 3)) (logior #x80 (logand c #x3F)))
++                      (incf k 4)))))
++    (subseq out 0 k)))
++
++;;; ------------------------------------------------------------------
++;;; SB-SYS: a SAP is a machine address.
++
++(deftype sb-sys:system-area-pointer () '(unsigned-byte 63))
++
++(defmacro sb-sys:sap+ (sap n) `(the (unsigned-byte 63) (+ ,sap ,n)))
++(defmacro sb-sys:sap- (a b) `(the (signed-byte 63) (- ,a ,b)))
++(defmacro sb-sys:sap< (a b) `(< ,a ,b))
++(defmacro sb-sys:sap-int (sap) sap)
++(defmacro sb-sys:int-sap (int) int)
++(defmacro sb-sys:vector-sap (vector) `(the (unsigned-byte 63) (sys::%c-op "data" "p(o)" ,vector)))
++(defmacro sb-sys:sap-ref-8 (sap off) `(sys::%c-op "load" "C(p)" (+ ,sap ,off)))
++(defmacro sb-sys:sap-ref-16 (sap off) `(sys::%c-op "load" "S(p)" (+ ,sap ,off)))
++(defmacro sb-sys:sap-ref-32 (sap off) `(sys::%c-op "load" "I(p)" (+ ,sap ,off)))
++(defmacro sb-sys:sap-ref-64 (sap off) `(sys::%c-op "load" "L(p)" (+ ,sap ,off)))
++(defmacro sb-sys:sap-ref-word (sap off) `(sys::%c-op "load" "L(p)" (+ ,sap ,off)))
++
++(defmacro sb-sys:with-pinned-objects ((&rest objects) &body body)
++  (declare (ignore objects))
++  `(progn ,@body))
++(defmacro sb-sys:without-gcing (&body body) `(progn ,@body))
++(define-condition sb-sys:interactive-interrupt (serious-condition) ())
++
++;;; ------------------------------------------------------------------
++;;; SB-VM: no arenas.
++
++(defstruct (sb-vm:arena (:constructor %make-arena ()))
++  (sb-vm::first-block 0)
++  (sb-vm::original-size 0)
++  (allocation-start (sb-ext:get-bytes-consed)))
++
++(defun sb-vm:arena-p (x) (declare (ignore x)) nil)
++(defun sb-vm:new-arena (&rest args) (declare (ignore args)) (%make-arena))
++(defun sb-vm:destroy-arena (a) (declare (ignore a)) nil)
++(defun sb-vm:rewind-arena (a) (setf (arena-allocation-start a) (sb-ext:get-bytes-consed)) nil)
++(defun sb-vm:switch-to-arena (a) (declare (ignore a)) nil)
++(defun sb-vm:unuse-arena () nil)
++(defun sb-vm:thread-current-arena () nil)
++(defun sb-vm:arena-bytes-used (a) (- (sb-ext:get-bytes-consed) (arena-allocation-start a)))
++(defmacro sb-vm:with-arena ((arena) &body body) `(progn ,arena ,@body))
++(defmacro sb-vm:without-arena (&body body) `(progn ,@body))
++(defmacro sb-vm:in-same-arena ((object reason) &body body)
++  (declare (ignore object reason))
++  `(progn ,@body))
++
++(defconstant sb-vm:n-word-bytes 8)
++(defconstant sb-vm:n-lowtag-bits 3)
++(defconstant sb-vm:other-pointer-lowtag 0)
++(defconstant sb-vm:vector-data-offset 1)
++(defconstant sb-vm:dynamic-space-start 0)
++
++;;; ------------------------------------------------------------------
++;;; SB-KERNEL
++
++(defmacro sb-kernel:get-lisp-obj-address (object)
++  `(the (unsigned-byte 63) (sys::%c-op "address" "L(o)" ,object)))
++
++(declaim (inline sb-kernel:count-trailing-zeros))
++(defun sb-kernel:count-trailing-zeros (x)
++  (declare (type (unsigned-byte 64) x))
++  (1- (integer-length (logand x (- x)))))
++
++(defun sb-kernel:dynamic-usage () 0)
++
++;;; ------------------------------------------------------------------
++;;; SB-UNIX
++
++(defconstant sb-unix:clock-monotonic 1)
++
++(defun sb-unix:clock-gettime (clock)
++  (let ((ts (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)))
++    (sys::%c-call "clock_gettime" "i(ip)" clock (sys::%c-op "data" "p(o)" ts))
++    (values (sys::%c-op "load" "L(p)" (sys::%c-op "data" "p(o)" ts))
++            (sys::%c-op "load" "L(p)" (+ 8 (sys::%c-op "data" "p(o)" ts))))))
++
++(defun sb-unix:unix-getpid () (sys::%c-call "getpid" "i()"))
++
++;;; ------------------------------------------------------------------
++;;; SB-SPROF: no profiler.
++
++(defmacro sb-sprof:with-profiling ((&rest options) &body body)
++  (declare (ignore options))
++  `(progn ,@body))
++(defun sb-sprof:report (&rest args) (declare (ignore args)) nil)
++
++;;; Clysm's file streams hold the whole file in one octet vector with 30-bit
++;;; positions, so a file over 2^29 octets traps.  The importer reads its
++;;; input through these fd calls instead.
++(defun c-path (path)
++  (let* ((s (namestring (truename path)))
++         (o (string-to-octets* s))
++         (v (make-array (1+ (length o)) :element-type '(unsigned-byte 8) :initial-element 0)))
++    (replace v o) v))
++(defun string-to-octets* (s) (sb-ext:string-to-octets s :external-format :utf-8))
++(defun file-size (path)
++  (let ((p (c-path path)))
++    (sys::%c-call "clysm_file_size" "l(p)" (sys::%c-op "data" "p(o)" p))))
++(defun fd-open (path)
++  (let* ((p (c-path path))
++         (fd (sys::%c-call "clysm_open_for" "i(pi)" (sys::%c-op "data" "p(o)" p) 0)))
++    (when (< fd 0) (error "cannot open ~A" path))
++    fd))
++(defun fd-close (fd) (sys::%c-call "close" "i(i)" fd))
++(defun fd-read-sequence (buf fd start end)
++  "Like READ-SEQUENCE of octets: fill BUF from START until END or end of file."
++  (let ((base (sys::%c-op "data" "p(o)" buf)) (i start))
++    (loop while (< i end)
++          do (let ((k (sys::%c-call "clysm_read" "l(ipl)" fd (+ base i) (- end i))))
++               (when (<= k 0) (return))
++               (incf i k)))
++    i))
+diff --git a/src/inductive/check.lisp b/src/inductive/check.lisp
+index 5bef53f..12c491e 100644
+--- a/src/inductive/check.lisp
++++ b/src/inductive/check.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/inductive/check
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:kfail)
+   (:import-from #:alien/src/shared/name #:*n-eq* #:*n-eq-refl* #:*n-quot* #:*n-quot-ind* #:*n-quot-lift*
+     #:*n-quot-mk* #:name-to-string)
+diff --git a/src/inductive/inductive.lisp b/src/inductive/inductive.lisp
+index 886e00d..e217e94 100644
+--- a/src/inductive/inductive.lisp
++++ b/src/inductive/inductive.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/inductive/inductive
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:kfail)
+   (:import-from #:alien/src/shared/name #:*anonymous* #:mk-name #:name #:name-append-index #:name-decl
+     #:name-replace-prefix #:name-to-string)
+diff --git a/src/inductive/speculation.lisp b/src/inductive/speculation.lisp
+index 7498581..37783fb 100644
+--- a/src/inductive/speculation.lisp
++++ b/src/inductive/speculation.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/inductive/speculation
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:mix)
+   (:import-from #:alien/src/shared/name #:*name-counter* #:*name-table* #:name #:name-decl #:name-id
+     #:name-to-string)
+diff --git a/src/inductive/tc.lisp b/src/inductive/tc.lisp
+index 0789d29..f1474e0 100644
+--- a/src/inductive/tc.lisp
++++ b/src/inductive/tc.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/inductive/tc
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:generic-arithmetic #:kfail #:nat=)
+   (:import-from #:alien/src/shared/name #:*n-bool-false* #:*n-bool-true* #:*n-char* #:*n-char-ofnat*
+     #:*n-list-cons* #:*n-list-nil* #:*n-nat* #:*n-nat-succ* #:*n-nat-zero* #:*n-quot-mk* #:*n-string*
+diff --git a/src/io/ndjson.lisp b/src/io/ndjson.lisp
+index 77c375d..7fffd6f 100644
+--- a/src/io/ndjson.lisp
++++ b/src/io/ndjson.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/io/ndjson
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:generic-arithmetic #:kernel-error #:kernel-error-message #:kfail
+     #:reject-declaration #:unsupported-export)
+   (:import-from #:alien/src/shared/name #:*anonymous* #:mk-name #:mk-name-with-hash #:part-hash #:name
+@@ -1579,9 +1580,10 @@ and parser buffers after parsing."
+ (defun read-import-buffer (imp in sc st p buf have line eof)
+   "Read more input and return new BUF, HAVE, LINE and EOF state values."
+   (declare (importer imp) (scanner sc) (fast-state st) (jparser p) (octets buf)
+-    (fixnum have line) (stream in))
++    (fixnum have line) #-clysm (stream in))
+   (let* ((cap (- (length buf) +buffer-padding+))
+-         (end (read-sequence buf in :start have :end cap)))
++         (end #-clysm (read-sequence buf in :start have :end cap)
++              #+clysm (alien/src/compat/clysm::fd-read-sequence buf in have cap)))
+     (when (< end cap) (setf eof t))
+     (let ((lim (if eof end (last-newline buf have end))))
+       (if (null lim)
+@@ -1597,16 +1599,27 @@ and parser buffers after parsing."
+            (buf (make-array (+ +chunk-size+ +buffer-padding+) :element-type '(unsigned-byte 8))))
+       (values imp sc st buf (make-jparser buf 0 0)))))
+ 
++(defmacro with-fd-input ((var path) &body body)
++  "Bind VAR to an input file descriptor of PATH (Clysm), closing it after BODY."
++  `(let ((,var (alien/src/compat/clysm::fd-open ,path)))
++     (unwind-protect (progn ,@body) (alien/src/compat/clysm::fd-close ,var))))
++
++(defun file-length* (in path)
++  "The size in octets of the input IN opened on PATH."
++  #-clysm (progn path (file-length in))
++  #+clysm (progn in (alien/src/compat/clysm::file-size path)))
++
+ (defun import-file (path)
+   "Parse PATH into permanent tables, returning declarations and the importer."
+   ;; HAVE: bytes of a partial line kept at the front of BUF.
+-  (with-open-file (in path :element-type '(unsigned-byte 8))
++  (#-clysm with-open-file #-clysm (in path :element-type '(unsigned-byte 8))
++   #+clysm with-fd-input #+clysm (in path)
+     (multiple-value-bind (imp sc st buf p)
+-        (make-import-state (+ 1024 (floor (the (unsigned-byte 50) (file-length in)) 50)))
++        (make-import-state (+ 1024 (floor (the (unsigned-byte 50) (file-length* in path)) 50)))
+       (let ((*intern-perm* t) (have 0) (line 0) (eof nil))
+         (declare (fixnum have line))
+         ;; Reserve roughly one name per kilobyte instead of growing repeatedly.
+-        (name-table-reserve (floor (the (unsigned-byte 50) (file-length in)) 1024))
++        (name-table-reserve (floor (the (unsigned-byte 50) (file-length* in path)) 1024))
+         (table-set (importer-names imp) 0 *anonymous* "name")
+         (table-set (importer-levels imp) 0 *level-zero* "level")
+         (loop
+diff --git a/src/io/profile.lisp b/src/io/profile.lisp
+index c6a74db..e77c4d9 100644
+--- a/src/io/profile.lisp
++++ b/src/io/profile.lisp
+@@ -1,7 +1,8 @@
+ (defpackage #:alien/src/io/profile
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:generic-arithmetic)
+-  (:import-from #:sb-sprof)
++  #-clysm (:import-from #:sb-sprof)
+   (:export #:call-with-profiling #:write-perf-map))
+ 
+ (in-package #:alien/src/io/profile)
+@@ -22,6 +23,13 @@
+       (sb-sprof:report :type :graph :max 40)))
+   (format *error-output* "~&profile written to ~A~%" out))
+ 
++#+clysm
++(defun write-perf-map ()
++  "No perf map under Clysm."
++  nil)
++
++#-clysm
++(progn
+ ;;; A perf map (/tmp/perf-PID.map) of compiled code, so that `perf record`
+ ;;; and `perf annotate` can name Lisp functions.  Written when ALIEN_PERFMAP
+ ;;; is set; code in the saved core does not move.
+@@ -71,4 +79,4 @@
+          (declare (ignore size) (fixnum type))
+          (when (= type sb-vm:code-header-widetag)
+            (write-code-entries obj s)))
+-       :all))))
++       :all)))))
+diff --git a/src/nbe/conv.lisp b/src/nbe/conv.lisp
+index bcdfb24..3719e73 100644
+--- a/src/nbe/conv.lisp
++++ b/src/nbe/conv.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/nbe/conv
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:generic-arithmetic #:kfail #:nat=)
+   (:import-from #:alien/src/shared/name #:*n-bool-true* #:*n-nat-succ* #:*n-nat-zero* #:*n-string-oflist* #:name
+     #:name-hash)
+diff --git a/src/nbe/decl.lisp b/src/nbe/decl.lisp
+index 5131b0d..3fef347 100644
+--- a/src/nbe/decl.lisp
++++ b/src/nbe/decl.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/nbe/decl
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:kfail)
+   (:import-from #:alien/src/shared/level #:*level-zero* #:level #:level-equiv #:level-zero-p #:mk-imax)
+   (:shadowing-import-from #:alien/src/shared/expr #:sort)
+diff --git a/src/nbe/derive.lisp b/src/nbe/derive.lisp
+index 17d09e4..0256b9a 100644
+--- a/src/nbe/derive.lisp
++++ b/src/nbe/derive.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/nbe/derive
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:generic-arithmetic #:kernel-error)
+   (:import-from #:alien/src/shared/name #:*n-nat-succ* #:*n-nat-zero* #:name #:name-to-string)
+   (:import-from #:alien/src/shared/expr #:binder-body #:expr #:lam-p)
+diff --git a/src/nbe/eval.lisp b/src/nbe/eval.lisp
+index a7c2970..1e902e9 100644
+--- a/src/nbe/eval.lisp
++++ b/src/nbe/eval.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/nbe/eval
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:*import-arena* #:fx+ #:kfail)
+   (:import-from #:alien/src/shared/name #:name-to-string)
+   (:shadowing-import-from #:alien/src/shared/expr #:pi #:sort)
+diff --git a/src/nbe/infer.lisp b/src/nbe/infer.lisp
+index 083fd4a..36eb815 100644
+--- a/src/nbe/infer.lisp
++++ b/src/nbe/infer.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/nbe/infer
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:kfail)
+   (:import-from #:alien/src/shared/name #:*n-nat* #:*n-string* #:name #:name-to-string)
+   (:import-from #:alien/src/shared/level #:*level-zero* #:level-equiv #:level-has-param #:level-params-ok-p
+diff --git a/src/nbe/package.lisp b/src/nbe/package.lisp
+index 86e6b82..3b80ab7 100644
+--- a/src/nbe/package.lisp
++++ b/src/nbe/package.lisp
+@@ -3,6 +3,7 @@
+ 
+ (defpackage #:alien/src/nbe/package
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:export #:def-eq #:derive #:derive-check #:fire #:infer #:is-prop #:vtype))
+ 
+ (in-package #:alien/src/nbe/package)
+diff --git a/src/nbe/value.lisp b/src/nbe/value.lisp
+index 1075983..4e487c6 100644
+--- a/src/nbe/value.lisp
++++ b/src/nbe/value.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/nbe/value
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:kfail #:nat=)
+   (:import-from #:alien/src/shared/name #:name #:name-hash)
+   (:import-from #:alien/src/shared/level #:*level-zero* #:level #:level-a #:level-has-param #:level-hash
+@@ -438,7 +439,8 @@
+ 
+ (defmacro raw-set (vec i val)
+   "Write VAL to an arena, fresh, or stack vector slot without a card mark."
+-  `(setf (sb-kernel:%vector-raw-bits ,vec ,i) (sb-kernel:get-lisp-obj-address ,val)))
++  #-clysm `(setf (sb-kernel:%vector-raw-bits ,vec ,i) (sb-kernel:get-lisp-obj-address ,val))
++  #+clysm `(setf (svref ,vec ,i) ,val))
+ (defmacro svref-set (vec i val)
+   "Write an ordinary vector slot with the collector's write barrier."
+   `(setf (svref ,vec ,i) ,val))
+@@ -616,7 +618,7 @@
+        (let ((%h (tag-hash %hash)))
+          (with-mtab-probe (%vec %b %eh %tab %h ,stride)
+            (when (eql %eh 0) (return nil))
+-           (when (and (eq %eh %h) ,@(memo-key-tests keys 1))
++           (when (and (#-clysm eq #+clysm eql %eh %h) ,@(memo-key-tests keys 1))
+              (return (svref %vec (+ %b ,value-offset))))))))
+ 
+   (defun mtab-write-cases (keys store value-offset logged)
+@@ -631,7 +633,7 @@
+           (incf (mtab-count %tab))
+           ,@(when logged '((log-mtab-entry %tab %b)))
+           (return %value))
+-         ((and (eq %eh %h) ,@(memo-key-tests keys 1))
++         ((and (#-clysm eq #+clysm eql %eh %h) ,@(memo-key-tests keys 1))
+           ,write-value
+           (return %value)))))
+ 
+@@ -860,6 +862,8 @@ constructors use their previous occupancy; EMPTY is also the initial value."
+   "Advance the row base past every previously assigned application token."
+   (setf **app-row-base** **app-row-next**))
+ 
++#-clysm
++(progn
+ (defmacro vector-data-address (vector)
+   "The machine address of the first element of the simple vector VECTOR."
+   `(the sb-ext:word
+@@ -876,7 +880,13 @@ constructors use their previous occupancy; EMPTY is also the initial value."
+   (declare (simple-vector old new) (optimize (space 1)))
+   (sb-sys:with-pinned-objects (old new)
+     (let ((bytes (* sb-vm:n-word-bytes (length old))))
+-      (memory-copy (vector-data-address new) (vector-data-address old) bytes))))
++      (memory-copy (vector-data-address new) (vector-data-address old) bytes)))))
++
++#+clysm
++(defun copy-memo-vector (old new)
++  "Copy OLD into the larger vector NEW."
++  (declare (simple-vector old new))
++  (replace new old))
+ 
+ (defun grow-app-memo (needed)
+   "Relocate the rows with room through NEEDED, leaving the extension zero."
+@@ -1267,7 +1277,7 @@ budgets share the outermost one."
+   (loop for i of-type fixnum = (logand hash mask) then (logand (1+ i) mask)
+     do (let* ((slot (the fixnum (* i 2))) (entry (svref vec slot)))
+          (when (eql entry 0) (return (values nil slot)))
+-         (when (eq entry hash)
++         (when (#-clysm eq #+clysm eql entry hash)
+            (let ((frame (truly-the eframe (svref vec (1+ slot)))))
+              (when (frame-matches-p frame buf count) (return (values frame slot)))))
+          (stat :frame-probe))))
+diff --git a/src/nbe/whnf.lisp b/src/nbe/whnf.lisp
+index 0e4d790..60d78b7 100644
+--- a/src/nbe/whnf.lisp
++++ b/src/nbe/whnf.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/nbe/whnf
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:generic-arithmetic)
+   (:import-from #:alien/src/shared/name #:*n-bool-false* #:*n-bool-true* #:*n-char* #:*n-char-ofnat*
+     #:*n-list-cons* #:*n-list-nil* #:*n-nat-succ* #:*n-nat-zero* #:*n-quot-mk* #:*n-string-oflist* #:name
+diff --git a/src/shared/env.lisp b/src/shared/env.lisp
+index c41e3ad..7d5019c 100644
+--- a/src/shared/env.lisp
++++ b/src/shared/env.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/shared/env
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:kfail)
+   (:import-from #:alien/src/shared/name #:name #:name-decl #:name-to-string)
+   (:export #:*visible-limit* #:cinfo #:cinfo-added #:cinfo-all #:cinfo-block #:cinfo-cidx #:cinfo-ctors
+diff --git a/src/shared/expr.lisp b/src/shared/expr.lisp
+index 307d59e..d32f719 100644
+--- a/src/shared/expr.lisp
++++ b/src/shared/expr.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/shared/expr
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:shadow #:pi #:sort)
+   (:import-from #:alien/src/shared/package #:generic-arithmetic #:kfail #:mix #:nat=)
+   (:import-from #:alien/src/shared/name #:name #:name-hash #:name-to-string)
+@@ -71,7 +72,7 @@
+            (if (logbitp 3 ,kind) most-negative-fixnum 0)))
+ 
+ ;; The importer and the hash-consing constructors inline these.
+-(declaim (sb-ext:maybe-inline %mk-app %mk-lam %mk-pi %mk-let %mk-proj))
++(declaim (#-clysm sb-ext:maybe-inline #+clysm inline %mk-app %mk-lam %mk-pi %mk-let %mk-proj))
+ 
+ (defstruct (expr (:constructor nil) (:copier nil))
+   (info 0 :type fixnum)
+@@ -729,7 +730,7 @@ so is the variable."
+     (declare (type (unsigned-byte 40) h2))
+     (logand (+ (logand (expr-hash k1) #xFFFFFFFFFF) (* 40503 h2)) mask)))
+ 
+-(declaim (sb-ext:maybe-inline stab-get))
++(declaim (#-clysm sb-ext:maybe-inline #+clysm inline stab-get))
+ (defun stab-get (tab k1 k2)
+   "Look up K1 and K2 in TAB, returning NIL when the entry is absent."
+   (declare (optimize (speed 3) (safety 0)))
+diff --git a/src/shared/level.lisp b/src/shared/level.lisp
+index 3aeec26..8565fe9 100644
+--- a/src/shared/level.lisp
++++ b/src/shared/level.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/shared/level
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:kfail #:mix)
+   (:import-from #:alien/src/shared/name #:name-hash #:name-id #:name-to-string)
+   (:export #:*input-levels* #:*leq-cache* #:*level-table* #:*level-zero* #:*normalize-cache* #:level #:level-a
+diff --git a/src/shared/name.lisp b/src/shared/name.lisp
+index 8e40e79..5f08d2a 100644
+--- a/src/shared/name.lisp
++++ b/src/shared/name.lisp
+@@ -1,5 +1,6 @@
+ (defpackage #:alien/src/shared/name
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:import-from #:alien/src/shared/package #:fx+ #:generic-arithmetic #:mix #:nat=)
+   (:export #:*anonymous* #:*n-bool-false* #:*n-bool-true* #:*n-char* #:*n-char-ofnat* #:*n-eq* #:*n-eq-refl*
+     #:*n-list-cons* #:*n-list-nil* #:*n-nat* #:*n-nat-succ* #:*n-nat-zero* #:*n-quot* #:*n-quot-ind*
+@@ -31,6 +32,8 @@
+ (defun fill-nil-words (vec size)
+   "Fill SIZE pointer slots of the pinned vector VEC with static NIL."
+   (declare (simple-vector vec) (type (unsigned-byte 41) size))
++  #+clysm (fill vec nil :end size)
++  #-clysm
+   (let* ((base (sb-sys:int-sap (sb-kernel:get-lisp-obj-address vec)))
+          (offset (- (* sb-vm:vector-data-offset sb-vm:n-word-bytes) sb-vm:other-pointer-lowtag))
+          (sap (sb-sys:sap+ base offset))
+diff --git a/src/shared/package.lisp b/src/shared/package.lisp
+index 58e5131..befd891 100644
+--- a/src/shared/package.lisp
++++ b/src/shared/package.lisp
+@@ -5,6 +5,7 @@
+ 
+ (defpackage #:alien/src/shared/package
+   (:use #:common-lisp)
++  #+clysm (:shadowing-import-from #:alien/src/compat/clysm #:fixnum #:most-positive-fixnum #:most-negative-fixnum)
+   (:export #:*import-arena* #:fx+ #:generic-arithmetic #:invalid-declaration #:kernel-error #:kernel-error-message
+     #:kfail #:mix #:nat= #:reject-declaration #:unsupported-export))
+ 

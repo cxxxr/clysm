@@ -7,8 +7,9 @@
 ;;;;
 ;;;; Values: i32 -> u32, i64 -> u64, f32, f64, v128 -> a vector of two u64,
 ;;;; and every reference -> R (an uintptr_t): NULL is 0, an i31 is
-;;;; (value << 1) | 1, a function reference is the address of its C
-;;;; function, and any other reference is the address of an object of the
+;;;; (value << 1) | 1, a wide immediate has its high and low bits set,
+;;;; a function reference is the address of its C function, and other
+;;;; references point into the
 ;;;; heap, whose first word is its type id (TID).  A struct's fields follow
 ;;;; the header in order, each at its natural alignment (a subtype's fields
 ;;;; begin with its supertype's, so they are at the same offsets); an
@@ -28,6 +29,7 @@
 
 (defvar *m*)
 (defvar *symbol-type* nil)
+(defvar *integer-box-type* nil)
 (defvar *binding-functions* nil)
 (defvar *tls-numbers* nil)
 (defvar *out*)
@@ -345,10 +347,17 @@ without counting it again (a long constant is thousands of values deep).")
                            (format nil "RT_IN_TIDS(~A, ~D, ~D)" v lo (- hi lo))))))
                 (t (ecase ht
                      ((:eq :any :func :extern :exn) (format nil "(~A != 0)" v))
-                     (:i31 (format nil "(~A & 1)" v))
+                     (:i31 (format nil (if *integer-box-type* "RT_IS_I31(~A)" "(~A & 1)") v))
                      (:struct (format nil "RT_IN_TIDS(~A, 1, ~D)" v (- *nstruct-tids* 2)))
                      (:array (format nil "RT_IN_TIDS(~A, ~D, ~D)" v *nstruct-tids* (- *ntids* *nstruct-tids* 1)))
                      ((:none :nofunc :noextern :noexn) "0"))))))
+    (when (and *integer-box-type*
+               (or (eq ht :struct)
+                   (and (integerp ht) (not (eq (wtype-kind (mtype ht)) :func))
+                        (let ((id (car (aref *tids* *integer-box-type*)))
+                              (range (aref *tids* ht)))
+                          (<= (car range) id (cdr range))))))
+      (setf test (format nil "(RT_WIDE_P(~A) || ~A)" v test)))
     (if nullable (format nil "(~A == 0 || ~A)" v test) test)))
 
 (defun field-offset (type-index field) (aref (aref *layouts* type-index) field))
@@ -575,7 +584,7 @@ address of that function."
              (let ((call (if what (format nil "csym~D(~{~A~^, ~})" k cargs)
                              (format nil "((~A (*)(~A))(uintptr_t)l0)(~{~A~^, ~})" (c-letter-ctype r) proto cargs))))
                ;; Stack switching and collector entry execute as active Lisp.
-               (if (or (member what '("rt_gc" "rt_gc_idle" "clysm_os_start") :test #'equal)
+               (if (or (member what '("rt_gc" "rt_gc_idle" "rt_gc_set_nursery" "rt_gc_snapshot" "rt_gc_checkpoint" "rt_bytes_allocated" "clysm_os_start") :test #'equal)
                        (and what (eql 0 (search "clysm_coro_" what))))
                    (emit "~A { ~A }" head (ret call))
                    (progn
@@ -729,6 +738,9 @@ address of that function."
               (vals (when (eq op :struct.new)
                       (reverse (loop repeat (length fields) collect (pop-val)))))
               (r (push-val :r)))
+         (when (eql ti *integer-box-type*)
+           (emit "~A = rt_wide_integer(~D, ~A);" r (car (aref *tids* ti)) (or (first vals) 0))
+           (return-from emit-instr nil))
          ;; (into t_: the result's slot is the first field's)
          ;; struct.new writes every field: the cell needs no zeroing
          (emit "{ R t_ = ~A(~D, ~D);" (if vals "rt_alloc_nz" "rt_alloc_z")
@@ -746,8 +758,10 @@ address of that function."
                 (r (push-val (vclass st))))
            (emit "~A = ~A;" r
                  (case op
-                   (:struct.get (if (and (eql ti *symbol-type*) (= fi 2))
-                                    (format nil "rt_special_get(~A, &~A)" o place) place))
+                   (:struct.get (cond ((eql ti *integer-box-type*) (format nil "rt_wide_value(~A)" o))
+                                      ((and (eql ti *symbol-type*) (= fi 2))
+                                       (format nil "rt_special_get(~A, &~A)" o place))
+                                      (t place)))
                    (:struct.get_s (format nil "(u32)(i32)(~A)~A" (if (eq st :i8) "int8_t" "int16_t") place))
                    (t place)))))
        nil)
@@ -1025,6 +1039,8 @@ them, and a thread-local variable cannot be an alias (aliases.ld)."
   "Writes the C translation of the module M into the directory DIR: module.h,
 init.c, globals-K.c, part-K.c and cold-K.c."
   (let* ((*m* m) (*inline-funcs* (make-hash-table))
+         (*integer-box-type* (let ((g (export-index "native_integer_box" 3)))
+                               (when g (third (first (aref (wmod-globals m) g))))))
          (*symbol-type* (when (export-index "native_bind" 0)
                           (third (first (aref (wmod-globals m) (export-index "nil_symbol" 3))))))
          (*binding-functions* (list (cons (export-index "native_bind" 0) "rt_bind(l0, l1);")
@@ -1033,6 +1049,13 @@ init.c, globals-K.c, part-K.c and cold-K.c."
                                 '("poll_count" "mv_count" "ih_next" "native_hash_value" "native_acc_bits"))))
     (assign-tids)
     (compute-layouts)
+    (when *integer-box-type*
+      (let ((type (mtype *integer-box-type*)))
+        (unless (and (eq (wtype-kind type) :struct)
+                     (equal (wtype-fields type) '((:i64 nil)))
+                     (null (wtype-super type))
+                     (= (field-offset *integer-box-type* 0) 8))
+          (error "native_integer_box must identify an immutable single-i64 structure"))))
     ;; (the value field of a symbol, where clysm-rt.h binds: RT_SYM_VALUE)
     (when (and *symbol-type* (/= (field-offset *symbol-type* 2) 24))
       (error "the value of a symbol is at ~D, not at RT_SYM_VALUE (24)" (field-offset *symbol-type* 2)))

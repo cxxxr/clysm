@@ -361,7 +361,7 @@ catch non-local exits, innermost first: (:block blk), (:tagbody tb) or
       (if (eq (first rep) :md2)
           '(:ref :null :mdarray)        ; (:md2 kind): an array header
           `(:ref :null ,(second rep)))  ; (:ref kind): a reference to a storage type
-      (ecase rep (:eqref :eqref) (:f64 :f64) (:f32 :f32) (:i32 :i32) (:i64 :i64))))
+      (ecase rep (:eqref :eqref) (:f64 :f64) (:f32 :f32) (:i32 :i32) ((:i64 :u64) :i64))))
 
 (defun rep-block-type (rep)
   "The block type of a block leaving a value of REP."
@@ -661,6 +661,7 @@ them from the header again, in a loop), else NIL."
     (:c64 '((:struct.new :complex-d)))
     (:c32 '((:struct.new :complex-s)))
     (:i32 (if (or (null ty) (ty-fixnum-p ty)) '(:ref.i31) '((:call :box-i32))))
+    (:u64 '((:call :u64-int)))
     (:i64 '((:call :i64-int)))))
 (defun unbox-rep-code (rep &optional ty)
   (when (consp rep)
@@ -679,6 +680,7 @@ them from the header again, in a loop), else NIL."
                 `((:local.tee ,tmp) (:ref.test :i31)
                   (:if nil :i32 ((:local.get ,tmp) (:ref.cast! :i31) :i31.get_s)
                        ((:local.get ,tmp) (:call :int-i64) :i32.wrap_i64))))))
+    (:u64 '((:call :int-i64)))
     (:i64 (if (and ty (ty-fixnum-p ty))
               '((:ref.cast! :i31) :i31.get_s :i64.extend_i32_s)
               (let ((tmp (new-local)))
