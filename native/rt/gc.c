@@ -230,7 +230,7 @@ static void return_credit(void) {
   for (u32 c = 0; c < NCLS; c++) bump_end[c] = bump[c];
 }
 
-static R alloc_large(u64 size) {
+static R alloc_large(u64 size, int zero) {
   u32 n = (u32)((size + BLOCK_SIZE - 1) >> BLOCK_SHIFT);
   /* Sweep links free blocks in ascending order. Look only at that
    * list and unlink the first contiguous run that fits. */
@@ -258,7 +258,7 @@ take:
   blocks[b0].span = n;
   for (u32 i = 1; i < n; i++) { blocks[b0 + i].kind = B_TAIL; blocks[b0 + i].head = b0; }
   char *p = block_addr(b0);
-  memset(p, 0, size);
+  if (zero) memset(p, 0, size);
   return (R)p;
 }
 
@@ -272,7 +272,7 @@ static inline char *try_alloc_cell(u64 size, int zero) {
     bump[c] += cls_size[c];
     if (zero) memset(p, 0, cls_size[c]);
   } else {
-    p = (char *)alloc_large(size);
+    p = (char *)alloc_large(size, zero);
     if (p) rt_alloc_left -= (i64)size;
   }
   return p;
