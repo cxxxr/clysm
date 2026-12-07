@@ -2228,17 +2228,22 @@ to the code (FUNCALL ARM J) for J; DEFAULT for any other value."
   '(:i32.const 0))
 ;; the integer of an unsigned i64
 (defhelper :u64-int :l-e ()
+  '(:local.get 0) `(:i64.const ,+char-tag+) :i64.lt_u
+  '(:if nil nil ((:local.get 0) :i32.wrap_i64 :ref.i31 :return))
   '(:local.get 0) '(:i64.const 0) :i64.ge_s
-  '(:if nil nil ((:local.get 0) (:return_call :i64-int)))
+  '(:if nil nil ((:local.get 0) (:struct.new :ibox) :return))
   '(:i32.const 0)
   '(:local.get 0) :i32.wrap_i64 '(:local.get 0) '(:i64.const 32) :i64.shr_u :i32.wrap_i64
   '(:array.new_fixed :limbs 2) '(:struct.new :bignum))
 
-(defhelper :int-i64 :e-l ((m (:ref :null :limbs)) (n :i32) (r :i64))
+(defhelper :int-i64 :e-l ()
   '(:local.get 0) '(:ref.test :i31)
   '(:if nil nil ((:local.get 0) (:ref.cast! :i31) :i31.get_s :i64.extend_i32_s :return))
   '(:local.get 0) '(:ref.test :ibox)
   '(:if nil nil ((:local.get 0) (:ref.cast! :ibox) (:struct.get :ibox 0) :return))
+  '(:local.get 0) '(:call :bignum-low-i64))
+
+(defhelper :bignum-low-i64 :e-l ((m (:ref :null :limbs)) (n :i32) (r :i64))
   '(:local.get 0) '(:ref.cast! :bignum) '(:struct.get :bignum 1) '(:local.tee m) :ref.is_null
   '(:if nil nil ((:i64.const 0) :return))
   '(:local.get m) :array.len '(:local.tee n) :i32.eqz

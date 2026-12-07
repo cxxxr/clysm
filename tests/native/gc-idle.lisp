@@ -16,3 +16,34 @@
 (format t "~S~%" (idle 1000000))
 (format t "~S~%" (idle 0))
 (format t "~S~%" (every (lambda (v) (= (length v) 1000)) *kept*))
+
+;; Old reference arrays on both sides of the small-block cutoff. Store
+;; young objects on adjacent cards and in the last partial card.
+(defvar *arrays* (mapcar (lambda (n) (make-array n :initial-element nil))
+                         '(61 137 2049 8193)))
+(sys::%c-call "rt_gc" "v()")
+(defun fill-cards ()
+  (dolist (a *arrays*)
+    (dotimes (i (length a))
+      (setf (svref a i) (cons i (length a))))))
+(let ((start (sys::%c-call "rt_bytes_allocated" "L()")))
+  (fill-cards)
+  (idle 0)
+  (assert (>= (- (sys::%c-call "rt_bytes_allocated" "L()") start)
+              (* 16 (reduce #'+ *arrays* :key #'length)))))
+(dolist (a *arrays*)
+  (dotimes (i (length a))
+    (assert (equal (svref a i) (cons i (length a))))))
+
+;; Keep an object reachable only through a sealed array across consecutive
+;; checkpoints, including a later mutation of the retained object.
+(sys::%c-call "rt_gc_snapshot" "v()")
+(let ((old (sys::%c-call "rt_gc_set_nursery" "l(l)" 134217728)))
+  (fill-cards)
+  (sys::%c-call "rt_gc_checkpoint" "v()")
+  (setf (cdr (svref (first *arrays*) 23)) (list 4 5))
+  (sys::%c-call "rt_gc_checkpoint" "v()")
+  (assert (equal (svref (first *arrays*) 23) '(23 4 5)))
+  (let ((bytes (sys::%c-call "rt_bytes_allocated" "L()")))
+    (assert (= (sys::%c-call "rt_gc_set_nursery" "l(l)" old) 134217728))
+    (assert (>= (sys::%c-call "rt_bytes_allocated" "L()") bytes))))

@@ -59,6 +59,22 @@ first build after a change of Clysm or of a system) is not always the same
 module as the next one of the same sources, and some parts are compiled
 again then.
 
+With GCC, profile-guided optimization is available for the generated program
+functions. Build the training executable, run it on representative inputs,
+then rebuild the same Wasm module using the recorded execution counts.
+Use the same compiler, optimization flags and cache settings for both builds,
+and a fresh profile directory for each training experiment.
+
+```sh
+native/build.sh --profile-generate ./app-profile app.wasm app-train
+./app-train training-input
+native/build.sh --profile-use ./app-profile app.wasm app
+```
+
+The profile stores GCC counters for each generated C translation unit.
+Profiled parts bypass the object cache in both builds. GCC can optimize
+cold paths for size and favor the frequently executed branches.
+
 ## Why the translator reads the .wasm file
 
 The first idea was to take the symbolic WasmGC instructions that the code
@@ -88,8 +104,12 @@ program.
 | v128 | a GCC vector type |
 | any reference | `R` (uintptr_t) |
 
-A reference is 0 (null), an i31 as `(v << 1) | 1`, the address of a C
-function (a funcref), or the address of a heap object.  An object starts
+An i31 reference is a zero-extended 32-bit odd word. New native Lisp
+modules also identify their immutable integer-box type through the
+`native_integer_box` export. When its payload fits a signed 62-bit word,
+the native translator stores it in bits 1–62 of an odd reference with bit
+63 set. The collector skips both immediate forms. Other references are
+0 (null), a C function address (a funcref), or a heap address. A heap object starts
 with a 32-bit type id (and, for an array, its 32-bit length); fields and
 elements start at offset 8, naturally aligned.
 
@@ -140,13 +160,21 @@ runtime without dependencies.
   field, so their cells are not zeroed, nor is a block reused.
 - Generations by sticky mark bits: the mark bits (a bitmap beside the heap)
   stay set after a collection, so a marked object is old.  A minor
-  collection, after each 64 MB of allocation (`CLYSM_NURSERY_MB`), marks
+  collection marks
   from the roots and from the old objects on the cards (512 octets) written
   since the last one, and does not trace old objects again.  The write
   barrier (`rt_wb`: `struct.set`, `array.set`, `array.fill` and
-  `array.copy` of references) marks the card when the object written is
-  old.  A major collection, when the old objects have grown by max(64 MB
+  `array.copy` of references) marks cards for stores into old objects.
+  Single-reference stores skip the card when the referent is already old.
+  A major collection, when the old objects have grown by max(64 MB
   (`CLYSM_GC_MB`), the live size of the last one), clears the bits first.
+  The allocation budget between collections starts at 64 MiB and tracks
+  one quarter of the live heap, bounded between 64 and 512 MiB. Setting
+  `CLYSM_NURSERY_MB` selects a fixed budget.
+- `(sys::%c-call "rt_bytes_allocated" "L()")` returns the cumulative
+  bytes charged to the allocator across all threads and collections.
+  Subtract two readings to budget a batch of work. Small allocations
+  include size-class rounding.
 - Sweeping is lazy: a collection only sorts the blocks (free, full, or with
   free cells); the free cells of a block are found from its mark bits when
   its class needs cells.  `CLYSM_GC_VERBOSE=1` reports the collections.
@@ -156,6 +184,17 @@ runtime without dependencies.
   more were allocated since the last collection, and returns 1 when it
   did.  A minor collection costs a few ms even when little survives (the
   roots), which a frame of 8 ms cannot hide.
+
+The native GC also supports an explicit allocation phase. Call
+`(sys::%c-call "rt_gc_snapshot" "v()")` to trace the heap and retain
+the blocks that contain reachable objects. After releasing temporary
+roots, `(sys::%c-call "rt_gc_checkpoint" "v()")` traces the roots and
+references written into retained blocks, then reclaims unreachable
+objects allocated since the snapshot. A full collection can reclaim
+the retained blocks. With no active snapshot, a checkpoint creates one.
+`(sys::%c-call "rt_gc_set_nursery" "l(l)" bytes)` changes the allocation
+interval, preserves the pending allocation charge, and returns the old
+explicit interval. Pass zero to restore automatic sizing.
 
 The program runs in a thread with a stack of 1 GB (`CLYSM_STACK_MB`).  A trap
 prints `;; runtime trap`; with `CLYSM_DEBUG_TRAP=1` it aborts, for a

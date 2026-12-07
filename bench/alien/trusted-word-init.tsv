@@ -1,0 +1,7 @@
+round	build	process_wall_s	peak_rss_kib	import_s	check_s	checked_declarations	checked_constants
+1	word-flow	11.03	2969196	1.93	8.73	58547	59979
+1	trusted-word	10.69	2969256	1.62	8.71	58547	59979
+2	trusted-word	10.66	2969228	1.63	8.67	58547	59979
+2	word-flow	10.90	2964832	1.87	8.67	58547	59979
+3	word-flow	10.94	2966744	1.87	8.71	58547	59979
+3	trusted-word	10.64	2969536	1.62	8.66	58547	59979

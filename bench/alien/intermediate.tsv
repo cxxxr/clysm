@@ -1,0 +1,15 @@
+input	round	checker	process_wall_s	peak_rss_kib	import_s	check_s
+init	1	sbcl	15.06	2621172	1.03	13.87
+init	1	bitwords	22.65	2840476	3.52	18.39
+init	2	bitwords	21.61	2844348	3.18	17.85
+init	2	sbcl	11.43	2621860	0.69	10.69
+init	3	sbcl	10.76	2621880	0.79	9.92
+init	3	bitwords	19.97	2840072	3.55	15.86
+std	1	sbcl	13.50	2938008	1.08	12.35
+std	1	bitwords	24.02	3328148	3.67	19.68
+std	2	bitwords	25.49	3318752	3.56	21.20
+std	2	sbcl	11.27	2941448	1.18	10.05
+std	3	sbcl	12.78	2939968	1.05	11.69
+std	3	bitwords	32.59	3285096	4.90	26.96
+mathlib	1	sbcl	115.93	11228324	11.94	103.73
+mathlib	1	bitwords	356.58	12971916	37.88	312.24

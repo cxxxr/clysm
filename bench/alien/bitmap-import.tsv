@@ -1,0 +1,7 @@
+round	build	process_wall_s	peak_rss_kib	import_s	check_s	checked_declarations	checked_constants
+1	hints	40.24	11013056	34.14	0.01	1	3
+1	prefetch-bitmap	38.68	11008968	32.92	0.01	1	3
+2	prefetch-bitmap	38.36	11014904	32.57	0.01	1	3
+2	hints	38.80	11013232	32.73	0.01	1	3
+3	hints	38.68	11013280	32.63	0.01	1	3
+3	prefetch-bitmap	38.31	11015828	32.56	0.01	1	3
