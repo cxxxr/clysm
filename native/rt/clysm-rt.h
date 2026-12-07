@@ -149,10 +149,10 @@ static inline R rt_alloc_nz(u32 tid, u64 size) {
   if (RT_UNLIKELY(rt_parallel)) return rt_alloc_slow(tid, size);
   if (RT_LIKELY(size <= RT_MAX_SMALL)) {
     /* Small structs have a constant size at the call site. The first
-     * seven classes are 16, 24, ..., 64 bytes. */
+     * fifteen classes are 16, 24, ..., 128 bytes. */
     u32 c;
     u32 cs;
-    if (__builtin_constant_p(size) && size <= 64) {
+    if (__builtin_constant_p(size) && size <= 128) {
       cs = size < 16 ? 16 : (size + 7) & ~(u64)7;
       c = (u32)(cs - 16) / 8;
     } else {

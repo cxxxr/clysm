@@ -52,7 +52,8 @@ static u32 nblocks;             /* blocks used so far (high water) */
 static Block *blocks;
 static u32 free_blocks = UINT32_MAX;   /* a list of free blocks, through next_free */
 
-const u32 rt_cls_size[] = {16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256,
+const u32 rt_cls_size[] = {16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128,
+                               160, 192, 224, 256,
                                320, 384, 448, 512, 640, 768, 1024, 1280, 1536, 2048, 2560, 3072,
                                4096, 5120, 6144, 8192, 10240, 12288, 16384, 21840, 32768};
 #define cls_size rt_cls_size
