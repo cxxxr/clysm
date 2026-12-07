@@ -111,6 +111,20 @@
   ;; is SBCL's (62 bits; Clysm's are 30 bits, and code written for SBCL
   ;; stores larger integers in slots declared FIXNUM).
   (defun %slot-integer-type (spec)
+    (when (and (consp spec) (eq (car spec) 'and) (cdr spec))
+      (let ((lo '*) (hi '*))
+        (dolist (part (cdr spec))
+          (let ((range (%slot-integer-type (%slot-type-expansion part))))
+            ;; A non-interval restriction, such as SATISFIES, must still
+            ;; go through the original type handling.
+            (unless range (return-from %slot-integer-type nil))
+            (when (integerp (second range))
+              (setq lo (if (integerp lo) (max lo (second range)) (second range))))
+            (when (integerp (third range))
+              (setq hi (if (integerp hi) (min hi (third range)) (third range))))))
+        (return-from %slot-integer-type
+          (unless (and (integerp lo) (integerp hi) (> lo hi))
+            (list 'integer lo hi)))))
     (flet ((bound (b inc)
              (cond ((or (null b) (eq b '*)) '*)
                    ((integerp b) b)
