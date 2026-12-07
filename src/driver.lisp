@@ -1168,6 +1168,8 @@ compiled, before it is encoded (STATIC-FINISH: *LIVE-DUMP*).")
         ;; the native translator even when debug names have been stripped.
         (add-global *m* :native-integer-box '(:ref :null :ibox) nil '((:ref.null :ibox)))
         (add-export *m* "native_integer_box" :global :native-integer-box)
+        (add-global *m* :native-instance '(:ref :null :instance) nil '((:ref.null :instance)))
+        (add-export *m* "native_instance" :global :native-instance)
         (add-export *m* "native_bind" :func :bind)
         (add-export *m* "native_unbind" :func :unbind-to)
         (add-export *m* "native_hash_key" :global :ih-key)
