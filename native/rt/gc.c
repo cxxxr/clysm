@@ -371,13 +371,13 @@ static void trace(R o, u32 lo, u32 hi) {
       const u16 *off = &rt_field_offsets[d->a];
       for (u32 k = 0; k < d->b; k++) {
         R v = *(R *)((char *)o + off[k]);
-        if (v && !(v & 1)) mpush(v);
+        if (RT_HEAP_REF(v)) mpush(v);
       }
     } else if (d->kind == 2 && d->a) {
       u32 n = RT_ALEN(o);
       if (hi > n) hi = n;
       R *e = (R *)((char *)o + 8);
-      for (u32 k = lo; k < hi; k++) { R v = e[k]; if (v && !(v & 1)) mpush(v); }
+      for (u32 k = lo; k < hi; k++) { R v = e[k]; if (RT_HEAP_REF(v)) mpush(v); }
     }
   } else if (tid == TID_EXN) {
     u32 n = RT_ALEN(o);

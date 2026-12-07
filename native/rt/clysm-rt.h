@@ -1,6 +1,6 @@
 /* clysm-rt.h — the runtime of Clysm's native back end (native/wasm-c.lisp)
  *
- * A reference (R) is 0 (null), an odd immediate integer, the address of a
+ * A reference (R) is 0 (null), a tagged immediate integer, the address of a
  * C function (a function reference), or the address of an object of the
  * heap: a header word (u32 type id, u32 the length of an array) and the
  * fields or elements.  See docs/NATIVE.md. */
@@ -120,17 +120,18 @@ void rt_lisp_callback(u64 f, u64 frame);  /* made by the translation */
 
 /* objects */
 #define RT_TID(v) (*(u32 *)(v))
-#define RT_IS_TID(v, t) ((v) != 0 && !((v) & 1) && RT_TID(v) == (t))
-#define RT_IN_TIDS(v, lo, span) ((v) != 0 && !((v) & 1) && (u32)(RT_TID(v) - (lo)) <= (u32)(span))
+#define RT_HEAP_REF(v) ((v) != 0 && !((v) & 3))
+#define RT_IS_TID(v, t) (RT_HEAP_REF(v) && RT_TID(v) == (t))
+#define RT_IN_TIDS(v, lo, span) (RT_HEAP_REF(v) && (u32)(RT_TID(v) - (lo)) <= (u32)(span))
 #define RT_FLD(ct, p, off) (*(ct *)((char *)(p) + (off)))
 #define RT_ALEN(a) (*(u32 *)((char *)(a) + 4))
 #define RT_AELT(ct, a, i) (((ct *)((char *)(a) + 8))[i])
 #define RT_ACHECK(a, i) do { if (RT_UNLIKELY((u32)(i) >= RT_ALEN(a))) rt_trap("array index out of bounds"); } while (0)
 #define RT_ARANGE(a, i, n) do { if (RT_UNLIKELY((u64)(u32)(i) + (u32)(n) > RT_ALEN(a))) rt_trap("array range out of bounds"); } while (0)
 
-#define RT_I31(x) ((R)(((u64)(x) & 0x7FFFFFFFu) << 1) | 1)
-#define RT_I31_S(v) ((u32)((i32)(u32)(v) >> 1))
-#define RT_I31_U(v) ((u32)(v) >> 1)
+#define RT_I31(x) ((R)(((u64)(x) & 0x7FFFFFFFu) << 2) | 2)
+#define RT_I31_S(v) ((u32)((i32)(u32)((v) >> 1) >> 1))
+#define RT_I31_U(v) ((u32)((v) >> 2))
 
 R rt_alloc(u32 tid, u64 size);           /* zeroed */
 R rt_alloc_array(u32 tid, u32 n, u32 esize);
@@ -169,22 +170,20 @@ static inline R rt_alloc_nz(u32 tid, u64 size) {
   }
   return rt_alloc_slow(tid, size);
 }
-/* An i31 is zero-extended from 32 bits. Reserve the high bit of an odd
- * word for an immutable signed 62-bit Lisp integer. Both representations
- * are non-pointers to the collector. Larger integers keep their cells. */
-#define RT_WIDE_TAG (UINT64_C(1) << 63)
-#define RT_WIDE_P(v) (((v) & (RT_WIDE_TAG | 1)) == (RT_WIDE_TAG | 1))
-#define RT_IS_I31(v) (((v) & (RT_WIDE_TAG | 1)) == 1)
+/* Heap references are aligned. A 10 tag holds an i31. The entire odd
+ * half of the word space holds signed 63-bit immutable Lisp integers. */
+#define RT_WIDE_P(v) ((v) & 1)
+#define RT_IS_I31(v) (((v) & 3) == 2)
 
 static inline R rt_wide_integer(u32 tid, u64 x) {
-  if (x + (UINT64_C(1) << 61) < (UINT64_C(1) << 62))
-    return RT_WIDE_TAG | (x << 1) | 1;
+  if (x + (UINT64_C(1) << 62) < (UINT64_C(1) << 63))
+    return (x << 1) | 1;
   R p = rt_alloc_nz(tid, 16);
   RT_FLD(u64, p, 8) = x;
   return p;
 }
 static inline u64 rt_wide_value(R v) {
-  return RT_WIDE_P(v) ? (u64)((i64)(v << 1) >> 2) : RT_FLD(u64, v, 8);
+  return RT_WIDE_P(v) ? (u64)((i64)v >> 1) : RT_FLD(u64, v, 8);
 }
 
 /* The write barrier: a reference stored into an old object O (one marked
@@ -202,7 +201,7 @@ static inline int rt_old_p(R o) {
 }
 /* (V: the reference stored; an i31 or null needs no card) */
 static inline void rt_wb(R o, const void *p, R v) {
-  if (v && !(v & 1) && RT_UNLIKELY(rt_old_p(o))) {
+  if (RT_HEAP_REF(v) && RT_UNLIKELY(rt_old_p(o))) {
     /* Function references outside the heap and already marked objects
      * will never need to be discovered by a minor collection. */
     if (((v - rt_heap_base) >> 9) < rt_ncards) {

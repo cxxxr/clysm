@@ -28,7 +28,7 @@ RT_NORETURN void rt_trap(const char *what) {
 
 RT_NORETURN void rt_cast_fail(R v) {
   if (getenv("CLYSM_DEBUG_TRAP"))
-    fprintf(stderr, ";; cast of %#lx (tid %u)\n", (unsigned long)v, v && !(v & 1) ? RT_TID(v) : 0);
+    fprintf(stderr, ";; cast of %#lx (tid %u)\n", (unsigned long)v, RT_HEAP_REF(v) ? RT_TID(v) : 0);
   rt_trap("illegal cast");
 }
 

@@ -7,7 +7,7 @@
 ;;;;
 ;;;; Values: i32 -> u32, i64 -> u64, f32, f64, v128 -> a vector of two u64,
 ;;;; and every reference -> R (an uintptr_t): NULL is 0, an i31 is
-;;;; (value << 1) | 1, a wide immediate has its high and low bits set,
+;;;; (value << 2) | 2, a signed 63-bit immediate has its low bit set,
 ;;;; a function reference is the address of its C function, and other
 ;;;; references point into the
 ;;;; heap, whose first word is its type id (TID).  A struct's fields follow
@@ -347,7 +347,7 @@ without counting it again (a long constant is thousands of values deep).")
                            (format nil "RT_IN_TIDS(~A, ~D, ~D)" v lo (- hi lo))))))
                 (t (ecase ht
                      ((:eq :any :func :extern :exn) (format nil "(~A != 0)" v))
-                     (:i31 (format nil (if *integer-box-type* "RT_IS_I31(~A)" "(~A & 1)") v))
+                     (:i31 (format nil "RT_IS_I31(~A)" v))
                      (:struct (format nil "RT_IN_TIDS(~A, 1, ~D)" v (- *nstruct-tids* 2)))
                      (:array (format nil "RT_IN_TIDS(~A, ~D, ~D)" v *nstruct-tids* (- *ntids* *nstruct-tids* 1)))
                      ((:none :nofunc :noextern :noexn) "0"))))))
