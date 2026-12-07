@@ -1,5 +1,5 @@
 #!/bin/sh
-# native/build.sh [-O LEVEL] [-j JOBS] [-k] IN.wasm OUT
+# native/build.sh [-O LEVEL] [-j JOBS] [-k] [--profile-generate DIR | --profile-use DIR] IN.wasm OUT
 # (LEVEL: CLYSM_NATIVE_OPT, or -O2; a development build can take -O1, which
 # compiles in about half the time.  JOBS: CLYSM_NATIVE_JOBS, or the number
 # of processors, but at most one for each GB of available memory: each cc
@@ -29,6 +29,8 @@ if [ -z "$JOBS" ]; then
   if [ -n "$MEM" ] && [ "$MEM" -lt "$JOBS" ]; then JOBS=$((MEM > 1 ? MEM : 1)); fi
 fi
 RUNTIME_ONLY=
+PROFILE_MODE=
+PROFILE_DIR=
 while [ $# -gt 0 ]; do
   case "$1" in
     -r) RUNTIME_ONLY=1; shift ;;
@@ -36,6 +38,12 @@ while [ $# -gt 0 ]; do
     -O*) OPT="$1"; shift ;;
     -j) JOBS="$2"; shift 2 ;;
     -k) KEEP=1; shift ;;
+    --profile-generate|--profile-use)
+      [ "$#" -ge 2 ] && [ -z "$PROFILE_MODE" ] || { echo "expected a single profile option and directory" >&2; exit 2; }
+      PROFILE_MODE=${1#--profile-}
+      if [ "$PROFILE_MODE" = generate ]; then mkdir -p "$2"; fi
+      PROFILE_DIR=$(cd "$2" && pwd) || exit 1
+      shift 2 ;;
     *) break ;;
   esac
 done
@@ -84,11 +92,25 @@ cd "$DIR"
 # program starts in 6 ms more, of 75.)
 # (with the cache: a part's object file is CACHE/HASH-LEVEL.o, HASH that of
 # its text and module.h)
-export CC OPT FLAGS RT CACHE
+export CC OPT FLAGS RT CACHE PROFILE_MODE PROFILE_DIR
 [ -z "$CACHE" ] || MODULE_SUM=$(sha256sum < module.h | cut -c1-16)
 export MODULE_SUM
 ls -S *.c | xargs -P "$JOBS" -I{} sh -c '
   case "$1" in cold-*|globals-*) o=-O0 ;; *) o=$OPT ;; esac
+  case "$1" in part-*.c)
+    if [ -n "$PROFILE_MODE" ]; then
+      # Counters for each generated translation unit. Keep their names
+      # independent of the executable name and bypass the object cache.
+      if [ "$PROFILE_MODE" = generate ]; then
+        set -- "$1" "-fprofile-generate=$PROFILE_DIR"
+      else
+        [ -s "$PROFILE_DIR/$1.gcda" ] || { echo "missing profile for $1 in $PROFILE_DIR" >&2; exit 1; }
+        set -- "$1" "-fprofile-use=$PROFILE_DIR" -fprofile-partial-training -fprofile-correction
+      fi
+      $CC $o $FLAGS "-fprofile-prefix-path=$PWD" -I"$RT" -c "$@" -o "$1.o"
+      exit $?
+    fi ;;
+  esac
   c=
   case "$1" in part-*|cold-*)
     if [ -n "$CACHE" ]; then
@@ -103,7 +125,9 @@ if [ -n "$CACHE" ]; then
   find "$CACHE_ROOT" -type f -name "*.o" -mtime +"${CLYSM_NATIVE_CACHE_DAYS:-14}" -exec rm -f {} + 2>/dev/null || true
 fi
 cd - > /dev/null
-$CC -o "$OUT" "$DIR"/*.o $( [ -f "$DIR/aliases.ld" ] && echo "$DIR/aliases.ld" ) "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
+PROFILE_LIB=
+[ "$PROFILE_MODE" != generate ] || PROFILE_LIB=-lgcov
+$CC -o "$OUT" "$DIR"/*.o $( [ -f "$DIR/aliases.ld" ] && echo "$DIR/aliases.ld" ) "$RTO/gc.o" "$RTO/rt.o" "$RTO/host.o" "$RTO/posix.o" "$RTO/process.o" "$RTO/net.o" "$RTO/coro.o" "$RTO/os.o" $PROFILE_LIB -lm -lpthread $( [ "$(uname -s)" = Linux ] && echo -ldl )
 # (the names of the parts, a tenth of the executable: the functions keep
 # their names wN, names.txt)
 if [ -f "$DIR/aliases.ld" ] && command -v objcopy > /dev/null; then
