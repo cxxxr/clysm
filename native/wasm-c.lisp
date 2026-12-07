@@ -965,7 +965,13 @@ address of that function."
                      (emit "~A" (return-code))))
                  (emit "~A:; ~A" fname (let ((*stack* (reverse *results*))) (return-code)))
                  (get-output-stream-string *out*))))
-    (emit "/* ~A */" (substitute #\_ #\/ (substitute #\_ #\* (or (wfunc-name f) ""))))
+    ;; (on one line: the name of a function of a shaken module, (:INSTALL
+    ;; SYMBOL N), is printed across lines when SYMBOL is long, and
+    ;; WITHOUT-FIRST-LINE takes away the first line only)
+    (emit "/* ~A */" (map 'string (lambda (c) (cond ((member c '(#\/ #\*)) #\_)
+                                                     ((< (char-code c) 32) #\Space)
+                                                     (t c)))
+                          (or (wfunc-name f) "")))
     (emit "~A {" (function-prototype i volatile))
     (let* ((nparams (length (wtype-params ty)))
            (classes (subseq *local-classes* 0 nparams)))
