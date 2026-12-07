@@ -1708,10 +1708,12 @@ type, where the type of the value shows it holds), else NIL."
              ((ty-double-p (node-ty a))
               `(,@(cg-rep a :f64) (:f64.const 0) ,(ecase name (zerop :f64.eq) (plusp :f64.gt) (minusp :f64.lt))))
              ((ty-single-p (node-ty a))
-              `(,@(cg-rep a :f32) (:f32.const 0.0) ,(ecase name (zerop :f32.eq) (plusp :f32.gt) (minusp :f32.lt))))))
+              `(,@(cg-rep a :f32) (:f32.const 0.0) ,(ecase name (zerop :f32.eq) (plusp :f32.gt) (minusp :f32.lt)))))
+             (t (numeric-test-code node))))
       ((evenp oddp)
-       (when (i32-arg-p a)
-         `(,@(cg-rep a :i32) (:i32.const 1) :i32.and ,@(when (eq name 'evenp) '(:i32.eqz)))))
+       (if (i32-arg-p a)
+           `(,@(cg-rep a :i32) (:i32.const 1) :i32.and ,@(when (eq name 'evenp) '(:i32.eqz)))
+           (numeric-test-code node)))
       (clysm-sys::fixnump
        ;; (the check of a value given to a variable declared FIXNUM)
        (cond ((fx-arg-p a) `(,@(cg-effect a) (:i32.const 1)))
@@ -2149,14 +2151,16 @@ quotient is not finite (a value that is not finite, a zero divisor)."
   "i32 code for a numeric predicate using the argument types, or NIL."
   (let* ((name (node-op-name node)) (args (cddr node)) (a (first args)) (b (second args)))
     (case name
-      ((zerop plusp minusp)
-       (when (i64-arg-p a)
-         `(,@(cg-rep a :i64) ,@(ecase name (zerop '(:i64.eqz))
-                                 (plusp '((:i64.const 0) :i64.gt_s))
-                                 (minusp '((:i64.const 0) :i64.lt_s))))))
-      ((evenp oddp)
-       (when (i64-arg-p a)
-         `(,@(cg-rep a :i64) :i32.wrap_i64 (:i32.const 1) :i32.and ,@(when (eq name 'evenp) '(:i32.eqz)))))
+      ((zerop plusp minusp evenp oddp)
+       (let ((signed (i64-arg-p a)))
+         (when (or signed (fused-u64-p a))
+           `(,@(if signed (cg-rep a :i64) (low-word-code a))
+             ,@(ecase name
+                 (zerop '(:i64.eqz))
+                 (plusp `((:i64.const 0) ,(if signed :i64.gt_s :i64.gt_u)))
+                 (minusp `((:i64.const 0) ,(if signed :i64.lt_s :i64.lt_u)))
+                 (evenp '(:i32.wrap_i64 (:i32.const 1) :i32.and :i32.eqz))
+                 (oddp '(:i32.wrap_i64 (:i32.const 1) :i32.and)))))))
       (logbitp
        ;; a constant index into an integer within 64 bits
        (let ((k (and a (const-int-node a))))
