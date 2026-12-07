@@ -61,6 +61,7 @@ modules compiled in it import (*LIVE-IMPORTED-HELPERS*).")
         *compiled-lams* (make-hash-table :test 'eq)
         *extra-types* (make-hash-table :test 'equal)
         *ltv-counter* 0
+        *ltv-globals* (make-hash-table :test 'eq)
         *called-functions* (make-hash-table :test 'eq)
         *initial-symbol-values* (make-hash-table :test 'eq)
         *deferred-macros* nil

@@ -21,6 +21,7 @@
 (defvar *compiled-lams* (make-hash-table :test 'eq))
 (defvar *extra-types* (make-hash-table :test 'equal))
 (defvar *ltv-counter* 0)
+(defvar *ltv-globals* (make-hash-table :test 'eq))
 
 (defun sym-global (sym)
   (unless (gethash sym *symbol-global-table*)
@@ -3466,8 +3467,13 @@ buffer), with no list or argument vector; else the generic way."
                 `((:global.get ,(js-name-cell-global obj)))
                 (cg-const obj))
           ,@(when mv (mv-one))))))
-  (let ((g (list :ltv (incf *ltv-counter*))) (l (cgensym "LTV")))
-    (push (list g :eqref t '((:ref.null :eq))) *misc-globals*)
+  ;; Specialized entries compile the same IR node. Its lazy initializer
+  ;; must return the same object regardless of which entry executes first.
+  (let ((g (or (gethash node *ltv-globals*)
+               (let ((name (list :ltv (incf *ltv-counter*))))
+                 (push (list name :eqref t '((:ref.null :eq))) *misc-globals*)
+                 (setf (gethash node *ltv-globals*) name))))
+        (l (cgensym "LTV")))
     (let ((value-code (let ((*fs* *fs*))
                         (let ((name (struct-class-node-name node)))
                           (if name
@@ -3774,10 +3780,7 @@ copies and no entry versions.")
                      (labels ((walk (node)
                                 (when (> (incf n) (spec-max-nodes lam)) (return-from spec-body-cloneable-p
                                                                        (setf (gethash lam *spec-cloneable*) nil)))
-                                (when (and (member (car node) '(:lambda :flet :labels :ltv))
-                                           ;; (the class of a structure: the accessors' test; evaluated
-                                           ;; once more in the copy, with the same value)
-                                           (not (and (eq (car node) :ltv) (struct-class-node-name node))))
+                                (when (member (car node) '(:lambda :flet :labels))
                                   (return-from spec-body-cloneable-p (setf (gethash lam *spec-cloneable*) nil)))
                                 (map-subnodes #'walk node)))
                        (walk (lam-body lam))
