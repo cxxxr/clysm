@@ -38,6 +38,8 @@ bits; any other value is an i31 (no test of overflow or of the type)."
   ;; a reference representation: only variables are held in one
   (when (and (consp rep) (not (member (car node) '(:lref :lset :the))))
     (return-from cg-rep-1 nil))
+  (when (and (eq rep :i64) (eq (car node) :the) (trusted-word-operation-rep node))
+    (return-from cg-rep-1 (low-word-code (third node))))
   (case (car node)
     (:const (let ((v (second node)))
               (ecase rep
@@ -593,6 +595,15 @@ with B not zero, as the helpers :divmod2 and :divmod3 compute it, or NIL."
        (member (node-op-name node) '(+ - * logand logior logxor))
        (every (lambda (n) (ty-only-p (node-ty n) +k-int+)) (cddr node))
        (node-op-name node)))
+
+(defun trusted-word-operation-rep (node)
+  ;; At safety zero THE promises that the final result fits. Intermediate
+  ;; integer sums and products may be arbitrary precision, but each ring
+  ;; operation preserves the low word of that final result.
+  (when (and (eq (fourth node) :trust) (not (fx-arg-p node))
+             (low-word-operation (third node)))
+    (cond ((and (i64-arg-p node) (not (i64-arg-p (third node)))) :i64)
+          ((and (fused-u64-p node) (not (fused-u64-p (third node)))) :u64))))
 
 (defun low-word-code (node)
   "Generate the low 64 bits of an integer, preserving operand evaluation order."
