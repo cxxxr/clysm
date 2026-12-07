@@ -632,6 +632,11 @@ with B not zero, as the helpers :divmod2 and :divmod3 compute it, or NIL."
                 (member (node-op-name node) '(clysm-sys::%aref1 row-major-aref clysm-sys::%aref2))
                 (typed-elt-code node :u64)))
 
+          ;; Negation modulo 2^64 is exact even for an integer whose
+          ;; mathematical negation is outside the signed machine range.
+          ((and (eq (car node) :prim) (eq (node-op-name node) '-)
+                (= (length (cddr node)) 1) (ty-only-p (node-ty (third node)) +k-int+))
+           `((:i64.const 0) ,@(low-word-code (third node)) :i64.sub))
           (op
            `(,@(low-word-code (third node)) ,@(low-word-code (fourth node))
              ,(ecase op (+ :i64.add) (- :i64.sub) (* :i64.mul)
@@ -2108,6 +2113,11 @@ quotient is not finite (a value that is not finite, a zero divisor)."
                         '(:i32.popcnt)
                         (let ((n (new-local :i32)))
                           `(:i32.clz (:local.set ,n) (:i32.const 32) (:local.get ,n) :i32.sub))))))
+             ((fused-u64-p a)
+              ;; A word with bit 63 set is still a positive Lisp integer.
+              (if (eq name 'logcount)
+                  `(,@(low-word-code a) :i64.popcnt :i32.wrap_i64)
+                  `((:i32.const 64) ,@(low-word-code a) :i64.clz :i32.wrap_i64 :i32.sub)))
              ((i64-arg-p a)
               (let ((x (new-local :i64)))
                 `(,@(cg-rep a :i64) (:local.tee ,x) (:local.get ,x) (:i64.const 63) :i64.shr_s :i64.xor
