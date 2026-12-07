@@ -884,6 +884,27 @@ generic function."
         ;; a two-dimensional access to an array of unknown type: inline for
         ;; an array of elements of type T (a header over a simple vector)
         (if (ty-array-kind aty) (ty-array-kind aty) (values :vector :md2))
+      ;; A local already holding simple storage needs no array/header
+      ;; dispatch. Compare the *original* machine word with the length:
+      ;; this rejects a negative or oversized index before narrowing.
+      (let ((sub (first subs)))
+        (when (and kind (eq shape :vec) (not two) (null (cdr subs))
+                   (eq (lvar-rep-of a) (ref-rep kind))
+                   (not (i32-arg-p sub)) (or (i64-arg-p sub) (fused-u64-p sub))
+                   (case name
+                     ((svref clysm-sys::%svset) (eq kind :vector))
+                     ((char schar clysm-sys::%charset clysm-sys::%scharset) (eq kind :string))
+                     (t t)))
+          (let ((d (new-local `(:ref :null ,kind))) (w (new-local :i64)) (k (new-local :i32))
+                (rep (if (i64-arg-p sub) :i64 :u64)))
+            (return-from array-locate-code
+              (values `(,@(cg-rep a (ref-rep kind)) (:local.set ,d)
+                        ,@(cg-rep sub rep) (:local.set ,w))
+                      `((:local.get ,w) (:local.get ,d) :array.len :i64.extend_i32_u
+                        :i64.ge_u (:hint 0) (:br_if ,slow)
+                        (:local.get ,w) :i32.wrap_i64 (:local.set ,k))
+                      kind d k
+                      `((:local.get ,d) (:local.get ,w) ,@(box-rep-code rep)))))))
       ;; a simple vector of a known kind with a subscript of unknown type
       ;; (an element of a vector, a counter that may grow): the subscript is
       ;; tested to be a fixnum inline, as for an array of unknown type

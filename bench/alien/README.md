@@ -4,8 +4,17 @@
 and verdicts of the alien Lean checker on single-threaded SBCL and Clysm.
 Use a clean checkout of [tani/alien](https://github.com/tani/alien) at
 `13cd627417c91985ff593a705c3945602a09f19d` for each compiler.
-Build the SBCL executable from the original source. In the Clysm checkout of
-alien, set `CLYSM` to the absolute path of the Clysm repository and run
+Build the reference executable in the clean alien checkout with its original
+Makefile. Set `SBCL_2610` to the SBCL 2.6.10 runtime built with arena support,
+and `SBCL_2610_HOME` to its matching core directory.
+
+```sh
+SBCL_HOME="$SBCL_2610_HOME" GC_THREADS=0 make build SBCL="$SBCL_2610"
+SBCL_ALIEN="$PWD/build/alien"
+```
+
+In the separate Clysm checkout of alien, set `CLYSM` to the absolute path
+of the Clysm repository and run
 
 ```sh
 git apply "$CLYSM/bench/alien/13cd627.patch"
@@ -214,3 +223,56 @@ was 11.180 and 10.810 s for Init, and 18.333 and 18.373 s for Std.
 The Init ranges overlap and Std showed no gain. The main compiler keeps
 the previous calling convention. See [all 18 timings, including the separate
 16 KiB allocator trial](raw-words.tsv).
+
+## Full-program profile-guided native build
+
+On Clysm `1e4ddc3d87474d7f636c527c91250dab9b24376b`, GCC 15.2.0
+used profiles from the 36 Arena training cases for all 31 generated program
+translation units. The native Wasm module had SHA-256
+`6fd1c0a241598fb1fc964f0e92b28152d2adcf988307f64a87dd7fbaaa16e918`.
+The executable accepted all 140 valid Arena inputs and rejected all 98
+invalid inputs. The comparison used the original arena-enabled checker
+on SBCL 2.6.10, pinned to CPU 10. One thread executes Lisp and GC. The
+Clysm launcher creates that thread with its configured stack size, then
+waits in `pthread_join`. During the last Mathlib run both threads were
+pinned to CPU 10 and only the checker thread accumulated CPU time during
+checking. Times measure input open to verdict summary. Each RSS is the median of per-process peaks.
+
+| Export | Clysm median | SBCL median | Clysm RSS (KiB) | SBCL RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Init | 10.074926 s | 5.032981 s | 2,854,576 | 2,624,032 |
+| Std | 16.947273 s | 8.690608 s | 3,455,608 | 2,939,404 |
+| Mathlib | 282.874579 s | 111.071505 s | 13,018,056 | 11,232,200 |
+
+All six Mathlib checks completed 721,845 declarations (739,167 constants)
+with zero failures. Median phase timers for Clysm and SBCL were 28.57 s
+and 8.50 s for import, and 248.23 s and 102.54 s for checking. The
+remaining time includes the snapshot between phases. The checker phase
+accounts for about 146 s of the 172 s overall gap.
+
+See [the 18 individual timings and peak RSS values](trusted-pgo.tsv),
+[the medians](trusted-pgo-medians.tsv) and
+[the revision, commands and SHA-256 manifest](trusted-pgo-run.json).
+
+The measured Wasm was compiled with trusted word arithmetic. The separate
+revision `d84a0bcb7d7dcf83bfe3e7701ac668a42e550413` combines this change
+with the word conversion helper split. It passed all 155 compiler cases
+and two targeted native integer cases. The table uses `1e4ddc3`.
+
+```sh
+SBCL_HOME="$SBCL_2610_HOME" GC_THREADS=0 CLYSM_HEAP_GB=26 python3 bench/alien/measure.py \
+  --snapshot-port --sbcl "$SBCL_ALIEN" --clysm "$PWD/alien-pgo" \
+  --exports ../alien-bench/exports --inputs init std mathlib \
+  --runs 3 --cpu 10 --output "$PWD/full-trusted-pgo"
+```
+
+## Array indexing with a full machine word
+
+The native compiler compares a signed or unsigned word index with the length
+of a simple array in a typed local before narrowing to the storage index.
+The generic error path receives the original index. On three alternating
+complete checks, the input-open to summary median fell from 10.620 s to
+10.557 s for Init and from 18.261 s to 17.990 s for Std. The Std import
+times varied. The checker phase fell from 15.15 s to 14.95 s with no overlap
+in those phase measurements. A separate change to the integer tag encoding
+gave 10.739 s and 18.295 s, respectively. See [all 18 runs](index-and-tags.tsv).
