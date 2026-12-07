@@ -145,8 +145,7 @@ static void install_signals(void) {
  * The entry point: the program runs in a thread of a large stack
  * ------------------------------------------------------------------ */
 
-static void *run(void *arg) {
-  (void)arg;
+static void run_program(void) {
   rt_stack_base = __builtin_frame_address(0);
   rt_attach_main();
   install_signals();
@@ -154,8 +153,15 @@ static void *run(void *arg) {
   rt_run_start();
   rt_flush_output();
   exit(0);
+}
+
+#ifndef CLYSM_SINGLE_THREAD
+static void *run(void *arg) {
+  (void)arg;
+  run_program();
   return NULL;
 }
+#endif
 
 /* ------------------------------------------------------------------
  * Shared libraries shipped with the program
@@ -220,11 +226,15 @@ int main(int argc, char **argv) {
   mem_init();
   const char *mb = getenv("CLYSM_STACK_MB");
   size_t stack = (size_t)(mb ? strtoull(mb, NULL, 10) : 1024) << 20;
+#ifdef CLYSM_SINGLE_THREAD
+  rt_start_main_stack(stack, run_program);
+#else
   pthread_attr_t attr;
   pthread_attr_init(&attr);
   pthread_attr_setstacksize(&attr, stack);
   pthread_t th;
   if (pthread_create(&th, &attr, run, NULL) != 0) { perror("clysm: starting the program's thread"); return 3; }
   pthread_join(th, NULL);
+#endif
   return 0;
 }

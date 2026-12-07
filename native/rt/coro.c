@@ -77,34 +77,51 @@ static void scan_others(void (*scan)(void *lo, void *hi)) {
   if (current != &main_coro && main_coro.sp) scan(main_coro.sp, main_coro.base);
 }
 
-/* a new thread with a stack of SIZE octets (reserved: the pages are made as
- * it grows), or 0 */
+static int init_stack(Coro *c, size_t size, void (*entry)(void)) {
+  size_t page = 16384;
+  if (!size || size > SIZE_MAX - 2 * page) return 0;
+  size = (size + page - 1) & ~(size_t)(page - 1);
+  char *s = mmap(NULL, size + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+  if (s == MAP_FAILED) return 0;
+  if (mprotect(s, page, PROT_NONE)) { munmap(s, size + page); return 0; }
+  c->stack = s;
+  c->size = size + page;
+  c->base = s + size + page;
+  /* the first switch to it "returns" into entry */
+  uintptr_t top = ((uintptr_t)c->base - 64) & ~(uintptr_t)15;
+  void **sp = (void **)top;
+#if defined(__x86_64__)
+  *--sp = 0;                              /* (alignment: rsp+8 is 16-aligned at entry) */
+  *--sp = (void *)entry;             /* the return address of the switch */
+  for (int i = 0; i < SAVED_WORDS; i++) *--sp = 0;
+#else
+  sp -= 20;                               /* 160 octets of saved registers */
+  for (int i = 0; i < 20; i++) sp[i] = 0;
+  sp[11] = (void *)entry;            /* x30 */
+#endif
+  c->sp = sp;
+  return 1;
+}
+
+#ifdef CLYSM_SINGLE_THREAD
+/* The process's initial thread runs Lisp on its reserved stack. The
+ * bootstrap stack contains no Lisp roots and is never resumed. */
+void rt_start_main_stack(size_t size, void (*entry)(void)) {
+  Coro stack = {0};
+  if (!init_stack(&stack, size, entry)) rt_trap("cannot reserve the program stack");
+  void *bootstrap_sp;
+  rt_ctx_switch(&bootstrap_sp, stack.sp);
+  abort();
+}
+#endif
+
+/* Reserve a guarded stack for a new green thread. */
 u64 clysm_coro_new(u64 size) {
   init_main();
   rt_scan_other_stacks = scan_others;
   Coro *c = calloc(1, sizeof *c);
   if (!c) return 0;
-  size_t page = 16384;
-  size = (size + page - 1) & ~(size_t)(page - 1);
-  char *s = mmap(NULL, size + page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-  if (s == MAP_FAILED) { free(c); return 0; }
-  mprotect(s, page, PROT_NONE);           /* (a guard page below it) */
-  c->stack = s;
-  c->size = size + page;
-  c->base = s + size + page;
-  /* the first switch to it "returns" into coro_start */
-  uintptr_t top = ((uintptr_t)c->base - 64) & ~(uintptr_t)15;
-  void **sp = (void **)top;
-#if defined(__x86_64__)
-  *--sp = 0;                              /* (alignment: rsp+8 is 16-aligned at entry) */
-  *--sp = (void *)coro_start;             /* the return address of the switch */
-  for (int i = 0; i < SAVED_WORDS; i++) *--sp = 0;
-#else
-  sp -= 20;                               /* 160 octets of saved registers */
-  for (int i = 0; i < 20; i++) sp[i] = 0;
-  sp[11] = (void *)coro_start;            /* x30 */
-#endif
-  c->sp = sp;
+  if (!init_stack(c, size, coro_start)) { free(c); return 0; }
   c->next = main_coro.next; c->prev = &main_coro;
   main_coro.next->prev = c; main_coro.next = c;
   return (u64)(uintptr_t)c;

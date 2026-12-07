@@ -83,6 +83,9 @@ static inline __attribute__((always_inline)) void *rt_stack_pointer(void) {
 void rt_park(void *low);
 #define RT_FOREIGN_ENTER(saved) do { __builtin_unwind_init(); (void)setjmp(saved); rt_park(rt_stack_pointer()); } while (0)
 void rt_resume(void);
+#ifdef CLYSM_SINGLE_THREAD
+void rt_start_main_stack(size_t size, void (*entry)(void));
+#endif
 void rt_safepoint_slow(void);
 /* (always_inline: every function entry and loop polls, and GCC does not
  * inline a plain static inline function at -O1) */
