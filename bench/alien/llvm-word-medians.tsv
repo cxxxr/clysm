@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	word-packed	9.019214	2788926.0	0.93	7.825
+init	reloc-llvm	9.757014	2751744.0	0.93	8.530000000000001
+std	word-packed	15.973116000000001	3235676.0	1.49	13.87
+std	reloc-llvm	17.081234000000002	3234386.0	1.4849999999999999	15.115

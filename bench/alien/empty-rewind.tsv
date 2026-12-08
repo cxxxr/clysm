@@ -1,0 +1,13 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	combined63	init	9.815388	9.86	2902320	1.47	8.05
+1	combined63-used-arena	init	9.866535	10.07	2879848	1.47	8.08
+2	combined63-used-arena	init	9.970132	10.01	2879784	1.47	8.20
+2	combined63	init	9.872514	9.91	2823132	1.54	8.04
+3	combined63	init	9.806024	9.85	2868884	1.45	8.06
+3	combined63-used-arena	init	9.813906	9.86	2946772	1.46	8.05
+1	combined63	std	17.020933	17.07	3263180	2.32	14.20
+1	combined63-used-arena	std	16.847640	16.89	3479540	2.32	14.03
+2	combined63-used-arena	std	17.156758	17.20	3480876	2.32	14.33
+2	combined63	std	16.904751	16.95	3268604	2.30	14.11
+3	combined63	std	16.861575	16.91	3272620	2.30	14.06
+3	combined63-used-arena	std	16.946576	16.99	3475536	2.32	14.12

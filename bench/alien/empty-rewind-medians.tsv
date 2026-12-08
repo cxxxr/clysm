@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	combined63	9.815388	2868884.0	1.47	8.05
+init	combined63-used-arena	9.866535	2879848.0	1.47	8.08
+std	combined63	16.904751	3268604.0	2.3	14.11
+std	combined63-used-arena	16.946576	3479540.0	2.32	14.12

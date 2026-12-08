@@ -1,0 +1,11 @@
+--- a/src/io/ndjson.lisp
++++ b/src/io/ndjson.lisp
+@@ -979,6 +979,8 @@
+   (defun fast-word-form (word)
+     "Generate a literal or table read for WORD."
+     (declare (type (unsigned-byte 64) word))
++    #+clysm word
++    #-clysm
+     (if (< word (ash 1 16)) word
+         `(aref (the (simple-array (unsigned-byte 64) (*)) words) ,(fast-word-index word)))))
+ 

@@ -1,0 +1,21 @@
+symbol_offset	memory_level	samples	sum_latency_cycles
+w4069+0x37f	RAM hit	396	276533
+drain+0x80	RAM hit	54	234693
+trace+0xae	RAM hit	673	174098
+mpush+0x3e	RAM hit	168	117509
+w4666+0x85d	RAM hit	180	114337
+drain+0x70	RAM hit	370	84504
+w4666+0x852	RAM hit	96	49627
+w2144+0x3f	RAM hit	44	30679
+trace+0xc	RAM hit	37	26473
+trace+0x10d	RAM hit	161	19147
+w4666+0x735	RAM hit	38	19135
+w2144+0x44	RAM hit	28	19025
+w2144+0x52	RAM hit	28	18104
+w4682+0x372	RAM hit	22	17830
+mpush+0x5f	RAM hit	25	17644
+mpush+0x63	RAM hit	22	12557
+w3596+0x2cb	RAM hit	16	12394
+w3596+0x3d	RAM hit	14	11955
+w4666+0x678	RAM hit	15	11882
+w4666+0x688	RAM hit	13	10685

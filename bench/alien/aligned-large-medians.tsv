@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+std	canonical-control	19.027957	3225294.0	1.7349999999999999	16.535
+std	aligned-large	19.894605	3228224.0	1.755	17.564999999999998

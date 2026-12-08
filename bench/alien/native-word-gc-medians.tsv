@@ -1,0 +1,17 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	trusted-word	10.746712	2970892	1.63	8.74
+init	word63	10.203201	2920152	1.53	8.36
+init	intersect-slots	10.051935	2888280	1.24	8.52
+init	inline-budget	10.816644	2855312	1.62	8.88
+init	trusted-results	10.525219	2962512	1.63	8.59
+init	constant-refs	10.687585	2873668	1.61	8.76
+init	run-budget	10.263496	2958716	1.28	8.67
+init	trusted-lto	10.618983	2962928	1.61	8.69
+std	trusted-word	18.080806	3376400	2.53	15.02
+std	word63	17.590251	3311036	2.42	14.66
+std	intersect-slots	17.694767	3285228	2.39	14.8
+std	inline-budget	18.917573	3300192	2.51	15.88
+std	trusted-results	18.076545	3475456	2.52	15.03
+std	constant-refs	18.127677	3479092	2.49	15.12
+std	run-budget	18.002404	3375520	2.5	14.97
+std	trusted-lto	18.139222	3475248	2.51	15.04

@@ -1,7 +1,9 @@
 """Measure the full alien checkers on Linux. Run with --help for arguments."""
 import argparse
 import csv
+from contextlib import contextmanager
 import ctypes
+import fcntl
 import hashlib
 import json
 import os
@@ -18,12 +20,24 @@ import time
 COUNTS = {"init": (58547, 59979), "std": (101146, 103885), "mathlib": (721845, 739167)}
 
 
+@contextmanager
+def measurement_window(output):
+    """Serialize timing series that write beneath the same results directory."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def timed_check(program, path, usage, log, env):
+def timed_check(program, path, usage, log, env, checker_args=()):
     # Linux reports the first open of this exact input file. The benchmark
     # has exclusive use of the input during each measurement. The summary
     # arrives after the checker has produced every verdict.
@@ -37,7 +51,7 @@ def timed_check(program, path, usage, log, env):
             raise OSError(ctypes.get_errno(), "inotify_add_watch", str(path))
         with selectors.DefaultSelector() as poll, log.open("wb") as out:
             poll.register(fd, selectors.EVENT_READ)
-            cmd = ["/usr/bin/time", "-f", "%e %M", "-o", usage, program, path]
+            cmd = ["/usr/bin/time", "-f", "%e %M", "-o", usage, program, path, *checker_args]
             with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env) as proc:
                 poll.register(proc.stdout, selectors.EVENT_READ)
                 pending = b""
@@ -79,6 +93,11 @@ def main():
     args = p.parse_args()
     if args.runs < 3:
         p.error("at least three paired runs are required")
+    with measurement_window(args.output):
+        measure(args)
+
+
+def measure(args):
     os.sched_setaffinity(0, {args.cpu})
     env = {**os.environ, "GC_THREADS": "0"}
     programs = {"sbcl": args.sbcl.resolve(), "clysm": args.clysm.resolve()}

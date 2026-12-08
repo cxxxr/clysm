@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	specialized-stack-plain	std	15.722494	15.82	3210760	1.81	13.47
+1	instance-tail	std	16.550848	16.66	3212580	1.51	14.55
+2	instance-tail	std	16.991356	17.05	3209784	1.50	15.02
+2	specialized-stack-plain	std	14.824369	14.87	3205824	1.50	12.88
+3	specialized-stack-plain	std	14.652915	14.70	3210096	1.47	12.74
+3	instance-tail	std	14.986132	15.03	3204528	1.48	13.04
+4	instance-tail	std	15.579884	15.62	3208860	1.48	13.63
+4	specialized-stack-plain	std	14.541736	14.58	3205728	1.45	12.65
+5	specialized-stack-plain	std	14.734242	14.78	3210144	1.47	12.82
+5	instance-tail	std	15.185168	15.23	3211516	1.50	13.22

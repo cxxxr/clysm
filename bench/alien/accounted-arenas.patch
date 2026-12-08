@@ -1,0 +1,66 @@
+--- a/src/compat/clysm.lisp
++++ b/src/compat/clysm.lisp
+@@ -167,23 +167,51 @@
+ ;;; ------------------------------------------------------------------
+ ;;; SB-VM: no arenas.
+ 
+-(defstruct (sb-vm:arena (:constructor %make-arena ()))
++(defstruct (sb-vm:arena (:constructor %make-arena ()) (:predicate sb-vm:arena-p))
+   (sb-vm::first-block 0)
+   (sb-vm::original-size 0)
+-  (allocation-start (sb-ext:get-bytes-consed)))
++  (used 0 :type (unsigned-byte 64)))
++
++(defvar *active-arena* nil)
++(defvar *arena-counter-start* 0)
++(declaim (type (unsigned-byte 64) *arena-counter-start*))
+ 
+-(defun sb-vm:arena-p (x) (declare (ignore x)) nil)
+ (defun sb-vm:new-arena (&rest args) (declare (ignore args)) (%make-arena))
+-(defun sb-vm:destroy-arena (a) (declare (ignore a)) nil)
+-(defun sb-vm:rewind-arena (a)
++
++(defun sb-vm:switch-to-arena (arena)
++  (unless (eq arena *active-arena*)
++    (let ((now (sb-ext:get-bytes-consed)))
++      (when *active-arena*
++        (incf (arena-used *active-arena*) (- now *arena-counter-start*)))
++      (setf *active-arena* arena *arena-counter-start* now)))
++  nil)
++
++(defun sb-vm:unuse-arena () (sb-vm:switch-to-arena nil))
++(defun sb-vm:thread-current-arena () *active-arena*)
++
++(defun sb-vm:arena-bytes-used (arena)
++  (+ (arena-used arena)
++     (if (eq arena *active-arena*) (- (sb-ext:get-bytes-consed) *arena-counter-start*) 0)))
++
++(defun sb-vm:rewind-arena (arena)
+   (sys::%c-call "rt_gc_checkpoint" "v()")
+-  (setf (arena-allocation-start a) (sb-ext:get-bytes-consed)) nil)
+-(defun sb-vm:switch-to-arena (a) (declare (ignore a)) nil)
+-(defun sb-vm:unuse-arena () nil)
+-(defun sb-vm:thread-current-arena () nil)
+-(defun sb-vm:arena-bytes-used (a) (- (sb-ext:get-bytes-consed) (arena-allocation-start a)))
+-(defmacro sb-vm:with-arena ((arena) &body body) `(progn ,arena ,@body))
+-(defmacro sb-vm:without-arena (&body body) `(progn ,@body))
++  (setf (arena-used arena) 0)
++  (when (eq arena *active-arena*) (setf *arena-counter-start* (sb-ext:get-bytes-consed)))
++  nil)
++
++(defun sb-vm:destroy-arena (arena)
++  (when (eq arena *active-arena*) (sb-vm:unuse-arena))
++  nil)
++
++(defmacro sb-vm:with-arena ((arena) &body body)
++  (let ((old (gensym "PREVIOUS")))
++    `(let ((,old *active-arena*))
++       (sb-vm:switch-to-arena ,arena)
++       (unwind-protect (progn ,@body) (sb-vm:switch-to-arena ,old)))))
++
++(defmacro sb-vm:without-arena (&body body)
++  `(sb-vm:with-arena (nil) ,@body))
++
+ (defmacro sb-vm:in-same-arena ((object reason) &body body)
+   (declare (ignore object reason))
+   `(progn ,@body))

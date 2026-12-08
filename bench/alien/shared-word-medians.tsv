@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	integrated-plain-single	18.263862500000002	2708508.0	1.6949999999999998	15.884999999999998
+init	shared-word	15.2638655	2784322.0	1.7799999999999998	13.51
+std	integrated-plain-single	27.506053	3201376.0	3.295	23.66
+std	shared-word	25.8072805	3197692.0	2.835	22.795

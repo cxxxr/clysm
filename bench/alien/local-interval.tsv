@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-packed	init	9.997320	10.04	2722152	1.03	8.67
+1	local-interval	init	10.424551	10.47	2788668	1.04	9.09
+2	local-interval	init	11.301213	11.35	2792292	1.07	9.93
+2	word-packed	init	10.449324	10.49	2790128	1.05	9.11
+3	word-packed	init	10.457568	10.50	2777452	1.06	9.10
+3	local-interval	init	10.174192	10.22	2720528	1.04	8.84
+4	local-interval	init	10.310571	10.36	2791104	1.05	8.97
+4	word-packed	init	10.361448	10.41	2790536	1.07	8.98
+1	word-packed	std	19.267954	19.32	3250024	1.68	17.10
+1	local-interval	std	18.410844	18.46	3220176	1.72	16.20
+2	local-interval	std	18.100866	18.15	3217760	1.73	15.87
+2	word-packed	std	19.162125	19.21	3231784	1.73	16.91
+3	word-packed	std	19.548805	19.60	3229648	1.73	17.32
+3	local-interval	std	18.893974	18.94	3225728	1.78	16.56
+4	local-interval	std	19.045996	19.09	3223416	1.74	16.79
+4	word-packed	std	21.317473	21.39	3236744	1.81	18.97

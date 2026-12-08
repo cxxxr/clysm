@@ -1,0 +1,9 @@
+build	memory_level	samples	sum_latency_cycles
+integrated	RAM hit	6837	4219623
+integrated	L2 hit	7786	87457
+integrated	L3 hit	1524	70410
+integrated	L1 hit	202666	0
+sbcl	RAM hit	7424	4857252
+sbcl	L2 hit	4945	56908
+sbcl	L3 hit	873	40913
+sbcl	L1 hit	118942	0

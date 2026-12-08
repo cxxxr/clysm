@@ -1,0 +1,9 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	mathlib	45.552989	45.94	9674968	39.48	0.00
+1	retained-major	mathlib	52.888126	53.53	9724824	46.73	0.01
+2	retained-major	mathlib	44.732181	45.07	9723840	38.70	0.01
+2	integrated-plain-single	mathlib	50.701076	51.16	9679196	44.71	0.01
+3	integrated-plain-single	mathlib	54.043419	54.55	9681856	47.79	0.01
+3	retained-major	mathlib	46.221108	46.84	9722900	39.98	0.01
+4	retained-major	mathlib	56.868176	57.43	9725340	50.55	0.01
+4	integrated-plain-single	mathlib	50.521919	51.05	9682048	44.29	0.00

@@ -1,0 +1,9 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	mathlib	42.284163	42.78	9680252	36.23	0.00
+1	name-tags	mathlib	47.086848	47.62	9702108	40.95	0.01
+2	name-tags	mathlib	43.778912	44.17	9699572	37.83	0.00
+2	integrated-plain-single	mathlib	41.460223	41.81	9680788	35.67	0.00
+3	integrated-plain-single	mathlib	43.977875	44.41	9680784	38.08	0.00
+3	name-tags	mathlib	48.340733	48.77	9699272	42.21	0.01
+4	name-tags	mathlib	42.324113	42.66	9699360	36.54	0.00
+4	integrated-plain-single	mathlib	46.974162	47.40	9673228	41.34	0.00

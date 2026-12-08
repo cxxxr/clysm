@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	specialized-stack-plain	std	16.188525	16.23	3203716	1.77	13.97
+1	paged-memo	std	16.016491	16.24	3069592	1.53	14.03
+2	paged-memo	std	16.536711	16.58	3163120	1.51	14.58
+2	specialized-stack-plain	std	16.453582	16.50	3193048	1.62	14.35
+3	specialized-stack-plain	std	17.000782	17.04	3200464	1.59	14.91
+3	paged-memo	std	19.390138	19.50	3256364	1.59	17.32
+4	paged-memo	std	26.161069	26.38	3260940	1.98	23.69
+4	specialized-stack-plain	std	27.115340	27.36	3204340	2.53	24.03
+5	specialized-stack-plain	std	24.996006	25.34	3201712	2.61	21.90
+5	paged-memo	std	25.535366	26.20	3252608	3.06	22.00

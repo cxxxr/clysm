@@ -1,0 +1,9 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	mathlib	39.081572	39.50	9683440	32.91	0.00
+1	literal-words	mathlib	45.978269	46.47	9684132	39.81	0.00
+2	literal-words	mathlib	47.131075	47.60	9683924	40.68	0.01
+2	integrated-plain-single	mathlib	53.758479	54.28	9681520	47.57	0.01
+3	integrated-plain-single	mathlib	51.935170	52.52	9681276	45.69	0.01
+3	literal-words	mathlib	57.128462	57.73	9680888	50.67	0.01
+4	literal-words	mathlib	63.967778	64.68	9653680	56.98	0.01
+4	integrated-plain-single	mathlib	56.575827	57.30	9671568	50.67	0.01

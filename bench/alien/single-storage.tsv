@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	specialized-stack-plain	std	21.013682	21.30	3201744	2.42	18.16
+1	single-storage	std	22.043606	22.21	3202880	1.44	20.17
+2	single-storage	std	22.437173	22.53	3213272	1.45	20.55
+2	specialized-stack-plain	std	18.676827	18.75	3207188	1.53	16.71
+3	specialized-stack-plain	std	24.730433	24.83	3208600	1.94	22.06
+3	single-storage	std	21.990552	22.07	3209072	2.29	18.89
+4	single-storage	std	24.131940	24.21	3220564	2.26	20.96
+4	specialized-stack-plain	std	22.860312	22.96	3212492	2.21	20.01
+5	specialized-stack-plain	std	18.522748	18.60	3205136	2.90	15.04
+5	single-storage	std	16.018878	16.06	3210544	1.55	14.01

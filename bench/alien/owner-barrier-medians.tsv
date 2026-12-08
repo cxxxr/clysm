@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	combined63	11.691210000000002	2844734.0	1.62	9.71
+init	combined63-owner-barrier	12.324169999999999	2844058.0	1.55	10.469999999999999
+std	combined63	21.9831205	3259404.0	2.615	18.775
+std	combined63-owner-barrier	23.742032000000002	3266972.0	2.55	20.634999999999998

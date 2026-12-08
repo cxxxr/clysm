@@ -1,0 +1,45 @@
+--- a/src/shared/expr.lisp
++++ b/src/shared/expr.lisp
+@@ -119,15 +119,38 @@
+                 (raw-info name levels &aux (info (kind-info raw-info +const-kind+)))) (:copier nil))
+   (name nil :type name)
+   (levels nil :type list))
++(declaim (inline initial-app-arity-row))
++(defun initial-app-arity-row (arity)
++  (declare (type fixnum arity))
++  (if (typep arity '(unsigned-byte 16)) arity (cons arity 0)))
++
+ (defstruct (app (:include expr)
+                 (:constructor %mk-app
+-                (raw-info fn arg arity &optional checked-type &aux (info (kind-info raw-info +app-kind+))))
++                (raw-info fn arg arity &optional checked-type &aux (info (kind-info raw-info +app-kind+))
++                                   (arity-row (initial-app-arity-row arity))))
+                 (:copier nil))
+   (fn nil :type expr)
+   (arg nil :type expr)
+-  (arity 1 :type fixnum :read-only t)
+-  ;; An absolute dense-row token, never a pointer into a checking arena.
+-  (cache-slot 0 :type (and fixnum unsigned-byte)))
++  (arity-row 1))
++
++(declaim (inline app-arity app-cache-slot (setf app-cache-slot)))
++(defun app-arity (e)
++  (let ((state (app-arity-row e)))
++    (the fixnum (if (consp state) (car state) (ldb (byte 16 0) (the (unsigned-byte 61) state))))))
++
++(defun app-cache-slot (e)
++  (let ((state (app-arity-row e)))
++    (the (and fixnum unsigned-byte)
++         (if (consp state) (cdr state) (ash (the (unsigned-byte 61) state) -16)))))
++
++(defun (setf app-cache-slot) (token e)
++  (declare (type (and fixnum unsigned-byte) token))
++  (let ((arity (app-arity e)))
++    (setf (app-arity-row e)
++          (if (and (typep arity '(unsigned-byte 16)) (typep token '(unsigned-byte 45)))
++              (logior (ash token 16) arity)
++              (cons arity token))))
++  token)
+ 
+ (declaim (ftype (function (t) (values fixnum &optional)) get-app-num-args)
+          (inline get-app-num-args app-expression-p bvar-expression-p lam-expression-p))

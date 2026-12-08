@@ -1,0 +1,74 @@
+--- a/src/nbe/value.lisp
++++ b/src/nbe/value.lisp
+@@ -492,6 +492,15 @@
+   (limit 0 :type fixnum)                ; the count at which it grows
+   (log nil))                            ; see MTAB-CLEAR
+ 
++(defconstant +recent-app-count+ 1024)
++
++(defstruct (app-mtab (:include mtab)
++                     (:constructor %make-app-mtab
++                         (vec mask &aux (stride 1) (limit (grow-limit mask))))
++                     (:copier nil))
++  (recent (make-array (* 2 +recent-app-count+) :initial-element nil)
++          :type simple-vector :read-only t))
++
+ ;;; The entries each session table held at the last session handoff let the
+ ;;; next session start with enough room instead of regrowing.  Remember the
+ ;;; counts, not the capacities, so growth overshoot does not accumulate.
+@@ -552,6 +561,8 @@
+ 
+ (defun mtab-clear (tab)
+   "Clear TAB, touching only the occupied buckets when its insertion log is complete."
++  (when (app-mtab-p tab)
++    (fill (app-mtab-recent tab) nil))
+   (let ((log (mtab-log tab)) (n (mtab-count tab)))
+     (declare (type (or null mtab-log) log) (fixnum n))
+     (when (plusp n)
+@@ -820,7 +831,8 @@
+ (defun make-app-vtab (entries)
+   "Reserve one pointer per application bucket at half load."
+   (declare (type (unsigned-byte 46) entries))
+-  (make-mtab 1 (ash entries 1)))
++  (let ((n (ash entries 1)))
++    (%make-app-mtab (make-array n :initial-element 0) (1- n))))
+ 
+ (define-session-roots
+   (sorts make-sorts :entries +table-tiny+ :hint t)
+@@ -1229,16 +1241,26 @@
+     (stat-add :app-old (length prefix))
+     (loop for i of-type (and fixnum unsigned-byte) from start below end
+       do (setf acc (hfold-k acc (val-bits (truly-the val (svref args i))) k)))
+-    (let ((hash (hfin acc)) (tab **apps**))
+-      (with-mtab-probe (vec slot entry tab hash 1)
+-        (cond
+-          ((eql entry 0)
+-           (stat :app-miss)
+-           (return (store-app-vtab-value tab vec slot (make-spined-app head prefix args start size acc bits))))
+-          ((and (eq (vapp-head (truly-the vapp entry)) head)
+-                (same-app-arguments-p (truly-the vapp entry) prefix args start size))
+-           (return entry)))
+-        (stat :app-probe)))))
++    (let* ((hash (hfin acc)) (tab (the app-mtab **apps**))
++           (recent (app-mtab-recent tab))
++           (i (* 2 (logand hash (1- +recent-app-count+)))))
++      (when (eql (svref recent i) hash)
++        (let ((v (truly-the vapp (svref recent (1+ i)))))
++          (when (and (eq (vapp-head v) head)
++                     (same-app-arguments-p v prefix args start size))
++            (return-from intern-spined-app v))))
++      (let ((v (with-mtab-probe (vec slot entry tab hash 1)
++                 (cond ((eql entry 0)
++                        (stat :app-miss)
++                        (return (store-app-vtab-value tab vec slot
++                                  (make-spined-app head prefix args start size acc bits))))
++                       ((and (eq (vapp-head (truly-the vapp entry)) head)
++                             (same-app-arguments-p (truly-the vapp entry) prefix args start size))
++                        (return entry)))
++                 (stat :app-probe))))
++        (raw-set recent (1+ i) v)
++        (raw-set recent i hash)
++        v))))
+ 
+ (defun mk-app (f args start end)
+   "Intern F applied to ARGS[START, END), reusing an existing application prefix."

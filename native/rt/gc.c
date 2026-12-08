@@ -547,8 +547,8 @@ static void sweep(int keep_mature) {
       *h = 0;
       markbits[(u64)b << (BLOCK_SHIFT - 10)] = 0;
       bl->live = 0;
-      /* (the pages given back to the system only for a large run: a run
-       * reused is zeroed by alloc_large anyway) */
+      /* Discard large runs. Allocation or its caller initializes every
+       * live field before a reused run can be traced. */
       if (n >= 64) {
         size_t bytes = (u64)n << BLOCK_SHIFT;
 #if defined(__linux__) && defined(MADV_FREE)

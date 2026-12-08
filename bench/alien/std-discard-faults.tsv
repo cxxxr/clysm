@@ -1,0 +1,3 @@
+build	user_s	system_s	minor_faults	major_faults	peak_rss_kib	discard_calls	discard_bytes	discard_time_ns
+specialized-stack-pgo	18.544108	2.914859	284033	0	3201316	48	2022834176	49629692
+lazy-discard-pgo	18.231957	0.25404099999999996	19315	32	3290536	48	2022834176	6616706

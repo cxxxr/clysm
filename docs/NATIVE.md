@@ -205,7 +205,10 @@ the retained blocks. With no active snapshot, a checkpoint creates one.
 interval, preserves the pending allocation charge, and returns the old
 explicit interval. Pass zero to restore automatic sizing.
 
-The program runs in a thread with a stack of 1 GB (`CLYSM_STACK_MB`).  A trap
+The program runs with a stack of 1 GB by default (`CLYSM_STACK_MB`).
+With `--single-thread`, the initial OS thread switches to a guarded stack
+and runs the program there. The general runtime creates a pthread with
+the requested stack size. A trap
 prints `;; runtime trap`; with `CLYSM_DEBUG_TRAP=1` it aborts, for a
 debugger.
 

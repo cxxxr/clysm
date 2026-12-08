@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-packed	std	25.608625	25.99	3228436	2.10	23.00
+1	memory-equal	std	22.171621	22.44	3230660	1.67	20.00
+2	memory-equal	std	22.396471	22.51	3226972	1.70	20.20
+2	word-packed	std	22.655327	22.77	3227996	1.87	20.25
+3	word-packed	std	21.625098	21.72	3238816	1.75	19.34
+3	memory-equal	std	18.813467	18.86	3223840	1.68	16.59
+4	memory-equal	std	21.091904	21.18	3228556	1.76	18.81
+4	word-packed	std	18.806099	18.87	3232680	1.68	16.62
+5	word-packed	std	20.705950	20.81	3236916	1.72	18.50
+5	memory-equal	std	20.265870	20.35	3229088	1.69	18.04

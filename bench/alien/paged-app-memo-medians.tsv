@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+std	specialized-stack-plain	17.000782	3201712.0	1.77	14.91
+std	paged-memo	19.390138	3252608.0	1.59	17.32

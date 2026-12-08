@@ -1,0 +1,143 @@
+--- a/src/nbe/value.lisp
++++ b/src/nbe/value.lisp
+@@ -15,7 +15,7 @@
+     #:**infer-closed** #:**infer-open** #:**inst-cache** #:**probing**
+     #:**prune-cache** #:**ready** #:**rec-inducts** #:**rec-rules** #:**scoped** #:**steps** #:**trim-buf**
+     #:**uparams** #:**verdicts** #:+app+ #:+const+ #:+lam+ #:+local+ #:+nat+ #:+pi+ #:+proj+ #:+sort+ #:+str+
+-    #:app-memo-index #:arg-masks-get #:arg-masks-put #:args-of #:canonical-scope
++    #:app-memo-index #:app-memo-page #:app-memo-offset #:arg-masks-get #:arg-masks-put #:args-of #:canonical-scope
+     #:conv-locals-get #:conv-locals-put #:defglobal #:define-mtab #:eframe #:eframe-vals #:enode #:enode-base
+     #:enode-head #:enode-p #:enode-tail #:env #:env-depth #:env-get #:env-open #:env-push
+     #:env-run-node #:env-size
+@@ -808,14 +808,13 @@
+ 
+ (defglobal **last-app-slots** 0 fixnum)
+ 
++(defconstant +app-memo-page-bits+ 15)
++(defconstant +app-memo-page-size+ (ash 1 +app-memo-page-bits+))
++
+ (defun make-app-memo ()
+-  "Size the next memo from the number of slots used by the previous session."
+-  (let ((used **last-app-slots**))
+-    (make-array
+-     (if (<= used +app-memo-initial-size+)
+-         +app-memo-initial-size+
+-         (the fixnum (ash 1 (integer-length (1- used)))))
+-     :initial-element 0)))
++  "Reserve directory space for the previous session's rows."
++  (make-array (ceiling (max +app-memo-initial-size+ **last-app-slots**) +app-memo-page-size+)
++              :initial-element nil))
+ 
+ (defun make-app-vtab (entries)
+   "Reserve one pointer per application bucket at half load."
+@@ -888,15 +887,25 @@
+   (declare (simple-vector old new))
+   (replace new old))
+ 
+-(defun grow-app-memo (needed)
+-  "Relocate the rows with room through NEEDED, leaving the extension zero."
+-  (declare (type (and fixnum unsigned-byte) needed))
+-  (let* ((old **app-memo**)
+-         (size (max needed +app-memo-initial-size+ (* 2 (length old))))
+-         (new (in-table-arena (make-array size :initial-element 0))))
+-    (declare (simple-vector old new) (fixnum size))
+-    (copy-memo-vector old new)
+-    (setf **app-memo** new)))
++(declaim (inline app-memo-page app-memo-offset))
++
++(defun app-memo-page (index)
++  (declare (type (and fixnum unsigned-byte) index))
++  (the simple-vector (svref **app-memo** (ash index (- +app-memo-page-bits+)))))
++
++(defun app-memo-offset (index)
++  (declare (type (and fixnum unsigned-byte) index))
++  (logand index (1- +app-memo-page-size+)))
++
++(defun add-app-memo-page (index)
++  "Publish a zero-filled page for the newly assigned row."
++  (let* ((page (ash index (- +app-memo-page-bits+))) (old **app-memo**))
++    (when (>= page (length old))
++      (let ((new (in-table-arena (make-array (max (1+ page) (* 2 (length old))) :initial-element nil))))
++        (copy-memo-vector old new)
++        (setf **app-memo** new)))
++    (setf (svref **app-memo** page)
++          (in-table-arena (make-array +app-memo-page-size+ :initial-element 0)))))
+ 
+ (defun assign-app-memo-index (e)
+   "Assign E the next fresh zero-filled row and return its vector index."
+@@ -904,9 +913,8 @@
+   (let ((token **app-row-next**))
+     (when (> token (- most-positive-fixnum +app-memo-row-size+))
+       (kfail "application row token space exhausted"))
+-    (let* ((index (- token **app-row-base**))
+-           (needed (+ index +app-memo-row-size+)))
+-      (when (> needed (length **app-memo**)) (grow-app-memo needed))
++    (let ((index (- token **app-row-base**)))
++      (when (zerop (app-memo-offset index)) (add-app-memo-page index))
+       (setf **app-row-next** (+ token +app-memo-row-size+)
+             (app-cache-slot e) token)
+       index)))
+--- a/src/nbe/eval.lisp
++++ b/src/nbe/eval.lisp
+@@ -12,7 +12,7 @@
+   (:import-from #:alien/src/shared/env #:cinfo-kind #:cinfo-lparams #:cinfo-nparams #:cinfo-type)
+   (:import-from #:alien/src/nbe/package #:infer)
+   (:import-from #:alien/src/nbe/value #:**app-memo** #:**dummy** #:**empty-env** #:**eval-closed** #:**eval-open**
+-    #:**prune-cache** #:**trim-buf** #:+const+ #:+lam+ #:app-memo-index #:args-of #:const-declaration #:eframe
++    #:**prune-cache** #:**trim-buf** #:+const+ #:+lam+ #:app-memo-index #:app-memo-page #:app-memo-offset #:args-of #:const-declaration #:eframe
+     #:eframe-vals #:enode #:enode-base #:enode-head #:enode-tail #:env #:env-depth #:env-get #:env-push
+     #:env-run-node #:env-size #:eval-closed-get #:eval-closed-put #:eval-open-get #:eval-open-put #:expr-case
+     #:head-of #:memo-address
+@@ -479,7 +479,7 @@
+ (defun eval-open-app (env sub e)
+   "Reuse an application under an environment that agrees on its support."
+   (declare (type app e))
+-  (let* ((row (app-memo-index e)) (vec **app-memo**))
++  (let* ((index (app-memo-index e)) (row (app-memo-offset index)) (vec (app-memo-page index)))
+     (stat :eproj)
+     (block reuse
+       (unless (eq (svref vec row) sub) (return-from reuse))
+@@ -490,7 +490,7 @@
+       (stat :eproj-hit)
+       (return-from eval-open-app (svref vec (+ row 2))))
+     (tick)
+-    (let* ((value (ev-app env sub e)) (vec **app-memo**))
++    (let* ((value (ev-app env sub e)) (vec (app-memo-page index)))
+       (raw-set vec row sub)
+       (raw-set vec (+ row 1) env)
+       (raw-set vec (+ row 2) value)
+--- a/src/nbe/infer.lisp
++++ b/src/nbe/infer.lisp
+@@ -16,7 +16,7 @@
+   (:import-from #:alien/src/nbe/value #:**app-memo** #:**dummy** #:**empty-env**
+     #:**infer-closed** #:**infer-open** #:**inst-cache** #:**lambda-checks** #:**probing** #:**scoped**
+     #:**uparams** #:lambda-checks-get #:lambda-checks-put #:+const+ #:+lam+ #:+local+ #:+nat+ #:+pi+
+-    #:+proj+ #:+sort+ #:+str+ #:app-memo-index #:args-of #:define-mtab #:eframe-vals #:enode-head
++    #:+proj+ #:+sort+ #:+str+ #:app-memo-index #:app-memo-page #:app-memo-offset #:args-of #:define-mtab #:eframe-vals #:enode-head
+     #:enode-p #:enode-tail #:env #:env-get #:env-open #:env-push #:expr-case #:fresh-local #:head-of
+     #:infer-closed-get #:infer-closed-put #:infer-open-get #:infer-open-put #:inst-cache-get #:inst-cache-put
+     #:konst #:lazy #:lazy-env #:lazy-expr #:lazy-sub
+@@ -358,8 +358,8 @@
+ (defun infer-open-app (env sub e mode)
+   "Infer an open application's type using the row indexed by its syntax."
+   (declare (type env env) (type sub sub) (type app e))
+-  (let ((row (app-memo-index e)))
+-    (or (infer-row-type **app-memo** row env sub e mode)
++  (let ((index (app-memo-index e)))
++    (or (infer-row-type (app-memo-page index) (app-memo-offset index) env sub e mode)
+         (infer-open-app-miss env sub e mode))))
+ 
+ (defmacro infer-open-memo (env sub e mode hash)
+@@ -615,10 +615,10 @@
+ (defun infer-open-app-miss (env sub e mode)
+   "Infer an open application's type on a row miss and record it in the row."
+   (declare (type env env) (type sub sub) (type app e))
+-  (let ((row (app-memo-index e)) (mark **scoped**))
++  (let ((index (app-memo-index e)) (mark **scoped**))
+     (tick)
+     (stat :infer-miss)
+-    (let* ((type (infer-app-spine env sub e mode)) (vec **app-memo**))
++    (let* ((type (infer-app-spine env sub e mode)) (vec (app-memo-page index)) (row (app-memo-offset index)))
+       (raw-set vec (+ row 3) sub)
+       (raw-set vec (+ row 4) env)
+       (raw-set vec (+ row 5) type)

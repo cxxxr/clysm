@@ -1,0 +1,4 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+mathlib	integrated-single-pgo	49.5376835	9667522.0	43.485	0.0
+mathlib	integrated-nursery-2048	44.2721035	9948424.0	37.595	0.0
+mathlib	integrated-nursery-4096	45.052179499999994	9765480.0	38.79	0.0

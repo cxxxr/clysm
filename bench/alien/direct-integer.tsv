@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	init	17.863027	18.00	2772412	1.30	16.23
+1	direct-integer	init	15.489963	15.68	2783740	1.21	13.97
+2	direct-integer	init	12.025206	12.10	2790272	1.06	10.65
+2	integrated-plain-single	init	14.554963	14.71	2773180	1.11	13.12
+3	integrated-plain-single	init	14.424436	14.53	2778332	1.32	12.76
+3	direct-integer	init	12.384687	12.49	2783452	1.30	10.76
+4	direct-integer	init	15.045096	15.17	2713948	1.29	13.43
+4	integrated-plain-single	init	18.723195	18.90	2775456	1.36	17.04
+1	integrated-plain-single	std	25.885760	26.02	3201664	2.00	23.34
+1	direct-integer	std	28.933717	29.12	3539484	2.87	25.52
+2	direct-integer	std	30.648024	30.82	3209140	3.39	26.66
+2	integrated-plain-single	std	23.258247	23.35	3199128	2.04	20.62
+3	integrated-plain-single	std	32.284383	32.44	3202852	2.04	29.70
+3	direct-integer	std	28.845111	29.02	3208480	2.82	25.46
+4	direct-integer	std	24.046861	24.16	3213060	3.32	20.17
+4	integrated-plain-single	std	30.579788	30.79	3195320	2.95	27.05

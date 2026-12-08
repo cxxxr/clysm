@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	combined63	9.794872	2828320.0	1.475	8.02
+init	combined63-local-app	9.924866	2826958.0	1.49	8.135000000000002
+std	combined63	17.112150999999997	3271984.0	2.36	14.25
+std	combined63-local-app	17.3706075	3304276.0	2.38	14.495000000000001

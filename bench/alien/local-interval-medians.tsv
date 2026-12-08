@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	word-packed	10.405386	2783790.0	1.0550000000000002	9.04
+init	local-interval	10.367560999999998	2789886.0	1.045	9.030000000000001
+std	word-packed	19.408379500000002	3234264.0	1.73	17.21
+std	local-interval	18.652409	3221796.0	1.7349999999999999	16.38

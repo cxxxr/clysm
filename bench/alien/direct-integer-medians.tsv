@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	integrated-plain-single	16.208995	2774318.0	1.31	14.675
+init	direct-integer	13.7148915	2783596.0	1.25	12.094999999999999
+std	integrated-plain-single	28.232774	3200396.0	2.04	25.195
+std	direct-integer	28.889414000000002	3211100.0	3.0949999999999998	25.490000000000002

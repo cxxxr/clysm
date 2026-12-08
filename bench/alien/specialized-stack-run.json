@@ -1,0 +1,46 @@
+{
+  "command": "/home/user/src/clysm/build/issue-184/phases/specialized-stack-source/bench/alien/measure.py --snapshot-port --sbcl /tmp/claude-1000/s/550731792144/scratchpad/src/alien/build/alien --clysm /home/user/src/clysm/build/issue-184/phases/specialized-stack-pgo --exports /home/user/src/clysm/build/issue-184/phases/specialized-formal-input --inputs init std mathlib --runs 3 --cpu 13 --output /home/user/src/clysm/build/issue-184/phases/full-specialized-stack",
+  "machine": {
+    "system": "Linux",
+    "node": "nucbox",
+    "release": "7.0.0-44-generic",
+    "version": "#44-Ubuntu SMP PREEMPT_DYNAMIC Fri Nov  6 02:38:04 UTC 2026",
+    "machine": "x86_64",
+    "processor": ""
+  },
+  "cpu": 13,
+  "clysm_base": "dbb740e1f5229560b44167ec39e2b0bdf2c514d4",
+  "alien_base": "13cd627417c91985ff593a705c3945602a09f19d",
+  "port_patches": {
+    "13cd627.patch": "ebecd543bf320fe8b58a23833a5135cbe94a9b1adcb5f820f6f503402fa7bf21",
+    "snapshot.patch": "b95f610605e953d9b35d6354d5847b6fa8e34bc2297c36a9e38b31fc47214c35"
+  },
+  "binaries": {
+    "sbcl": [
+      "/tmp/claude-1000/s/550731792144/scratchpad/src/alien/build/alien",
+      "9cffaeebeabcc954d6c12a895f2ee92e4ae047b69d3e27ca548a3f0661e6b7e9"
+    ],
+    "clysm": [
+      "/home/user/src/clysm/build/issue-184/phases/specialized-stack-pgo",
+      "37fdd4db3c45f2b1259ed597d6f6c90c6fd944401a926dc897951f4e16d4dddd"
+    ]
+  },
+  "inputs": {
+    "init": [
+      "/home/user/src/clysm/build/issue-184/phases/specialized-formal-input/init.ndjson",
+      "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
+    ],
+    "std": [
+      "/home/user/src/clysm/build/issue-184/phases/specialized-formal-input/std.ndjson",
+      "15b659c12c14eb5c104b169ff288dcbd35baaff51412f43c9a078f79e9cf2f7d"
+    ],
+    "mathlib": [
+      "/home/user/src/clysm/build/issue-184/phases/specialized-formal-input/mathlib.ndjson",
+      "f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec"
+    ]
+  },
+  "environment": {
+    "CLYSM_HEAP_GB": "26",
+    "GC_THREADS": "0"
+  }
+}

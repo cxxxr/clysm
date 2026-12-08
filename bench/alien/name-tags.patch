@@ -1,0 +1,74 @@
+--- a/src/shared/name.lisp
++++ b/src/shared/name.lisp
+@@ -60,19 +60,28 @@
+ ;;; The intern table: open addressing on the name hash, compared by prefix
+ ;;; (EQ) and part, so a lookup allocates nothing.
+ (defvar *name-table* (make-array 4096 :initial-element nil))
++(deftype name-tags () '(simple-array (unsigned-byte 8) (*)))
++(defun make-name-tags (size)
++  (make-array size :element-type '(unsigned-byte 8) :initial-element 0))
++(defvar *name-tags* (make-name-tags 4096))
++(declaim (type name-tags *name-tags*) (inline name-tag))
++(defun name-tag (hash)
++  (declare (fixnum hash))
++  (1+ (ldb (byte 7 22) hash)))
++
+ (defvar *name-count* 0)
+ (declaim (type simple-vector *name-table*) (type fixnum *name-count*))
+ 
+ (defun name-table-grow (&optional (size (* 2 (length *name-table*))))
+   "Rehash the intern table into SIZE (a power of two) slots."
+-  (let* ((old *name-table*) (new (nil-vector size))
++  (let* ((old *name-table*) (new (nil-vector size)) (tags (make-name-tags size))
+          (mask (1- (length new))))
+     (loop for x across old
+       when x
+         do (let ((i (logand (name-hash x) mask)))
+              (loop while (svref new i) do (setf i (logand (1+ i) mask)))
+-             (setf (svref new i) x)))
+-    (setf *name-table* new)))
++             (setf (svref new i) x (aref tags i) (name-tag (name-hash x)))))
++    (setf *name-table* new *name-tags* tags)))
+ 
+ (defun name-table-reserve (n)
+   "Grow the intern table now so that N more names fit without growing it."
+@@ -120,7 +129,7 @@
+   "Create a name at the free slot INDEX and grow the intern table if needed."
+   (declare (simple-vector vec) (fixnum index))
+   (let ((n (%make-name prefix part hash (prog1 *name-counter* (incf *name-counter*)))))
+-    (setf (svref vec index) n)
++    (setf (svref vec index) n (aref *name-tags* index) (name-tag hash))
+     (when (> (* 2 (incf *name-count*)) (length vec)) (name-table-grow))
+     n))
+ 
+@@ -135,12 +144,15 @@
+   "Intern canonical PREFIX.PART using its precomputed component RAW-HASH."
+   (declare (type name prefix) (type (and fixnum unsigned-byte) raw-hash))
+   (let* ((hash (mix (name-hash prefix) raw-hash))
++         (tag (name-tag hash)) (tags *name-tags*)
+          (vec *name-table*) (mask (1- (length vec))) (i (logand hash mask)))
+     (declare (fixnum hash mask i))
+     (loop
+-      (let ((entry (svref vec i)))
+-        (unless entry (return (insert-name vec i hash prefix part)))
+-        (when (name-key-equal-p entry hash prefix part) (return entry)))
++      (let ((found (aref tags i)))
++        (when (zerop found) (return (insert-name vec i hash prefix part)))
++        (when (= found tag)
++          (let ((entry (svref vec i)))
++            (when (name-key-equal-p entry hash prefix part) (return entry)))))
+       (setf i (logand (1+ i) mask)))))
+ 
+ (defun name-from-string (s)
+--- a/src/cli/main.lisp
++++ b/src/cli/main.lisp
+@@ -153,7 +153,8 @@
+ ;;; Release the shared kernel's references to the previous import arena.
+ (defun reset-import-tables ()
+   "Release imported names, universes, and terms from the previous run."
+-  (setf *name-table* (make-array 4096 :initial-element nil) *name-count* 0 *name-counter* 1
++  (setf *name-table* (make-array 4096 :initial-element nil)
++        alien/src/shared/name::*name-tags* (alien/src/shared/name::make-name-tags 4096) *name-count* 0 *name-counter* 1
+         (name-decl *anonymous*) nil
+         *level-table* (make-hash-table :test 'eql) *input-levels* nil
+         *normalize-cache* (make-hash-table :test 'eq) *leq-cache* (make-hash-table :test 'eql)

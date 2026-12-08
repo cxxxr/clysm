@@ -1,0 +1,9 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	combined63	9.952362	2825020.0	1.46	8.2
+init	word-cmp	9.764917	2902168.0	1.46	8.01
+init	fast-eql	9.806151	2823332.0	1.45	8.04
+init	combined63-meta-pages	9.848983	2831080.0	1.46	8.08
+std	combined63	17.042473	3269880.0	2.31	14.22
+std	word-cmp	16.978016	3361632.0	2.3	14.17
+std	fast-eql	17.105271	3335668.0	2.32	14.29
+std	combined63-meta-pages	17.112778	3324792.0	2.32	14.3

@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+mathlib	integrated-plain-single	44.302566	9674564.0	38.08	0.0
+mathlib	trace-runs	44.465747	9682544.0	38.2	0.01
