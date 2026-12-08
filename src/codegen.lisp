@@ -3780,7 +3780,12 @@ copies and no entry versions.")
                      (labels ((walk (node)
                                 (when (> (incf n) (spec-max-nodes lam)) (return-from spec-body-cloneable-p
                                                                        (setf (gethash lam *spec-cloneable*) nil)))
-                                (when (member (car node) '(:lambda :flet :labels))
+                                ;; (a LOAD-TIME-VALUE: the copies would share its cell
+                                ;; (*LTV-GLOBALS*), but copying every function that has one
+                                ;; grew the module of tests/lib/one.lisp by 3% for no measured
+                                ;; gain; the class of a structure, the accessors' test, is copied)
+                                (when (and (member (car node) '(:lambda :flet :labels :ltv))
+                                           (not (and (eq (car node) :ltv) (struct-class-node-name node))))
                                   (return-from spec-body-cloneable-p (setf (gethash lam *spec-cloneable*) nil)))
                                 (map-subnodes #'walk node)))
                        (walk (lam-body lam))
