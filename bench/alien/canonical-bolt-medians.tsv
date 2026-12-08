@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	canonical-control	19.778167	2715370.0	1.52	17.495
+init	canonical-bolt	18.972932	2758180.0	1.915	16.275
+std	canonical-control	30.472075000000004	3209052.0	4.1	25.525
+std	canonical-bolt	34.838229	3205680.0	4.15	29.905

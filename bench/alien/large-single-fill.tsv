@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	lazy-discard-pgo	std	18.789863	18.86	3302372	1.68	16.57
+1	discard-fill-pgo	std	17.650181	17.76	3291480	1.73	15.39
+2	discard-fill-pgo	std	15.828406	15.89	3280844	1.58	13.76
+2	lazy-discard-pgo	std	16.293754	16.33	3292908	1.54	14.21
+3	lazy-discard-pgo	std	15.183946	15.22	3287920	1.49	13.23
+3	discard-fill-pgo	std	15.404934	15.44	3299032	1.49	13.45
+4	discard-fill-pgo	std	15.092079	15.13	3286648	1.52	13.12
+4	lazy-discard-pgo	std	15.463669	15.50	3289844	1.51	13.49
+5	lazy-discard-pgo	std	15.990585	16.03	3287460	1.49	14.04
+5	discard-fill-pgo	std	15.175885	15.21	3386300	1.52	13.17

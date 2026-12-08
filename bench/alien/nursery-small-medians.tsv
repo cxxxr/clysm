@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	integrated-single-pgo	15.498195	2699328.0	1.22	14.04
+init	integrated-nursery-2048	16.636689	2790860.0	0.81	15.04
+std	integrated-single-pgo	28.966502	3202724.0	2.64	25.2
+std	integrated-nursery-2048	25.022778	3224192.0	1.5	22.71

@@ -62,6 +62,20 @@
   ;; +STRUCT-INLINE-MAX+ this is), a larger one in a slot vector.
   (defun %struct-field-slots-p (size) (and (<= 1 size) (<= size 32)))
   (defun %double-slot-type-p (type) (member type '(double-float long-float)))
+  (defun %slot-storage-kind (s)
+    (let ((range (nth 6 s)))
+      (cond ((%double-slot-type-p (third s)) :d)
+            ((and (eq (nth 5 s) :integer) (not (eq (third s) 'fixnum))
+                  (integerp (second range)) (integerp (third range))
+                  (<= (- (ash 1 63)) (second range) (third range) (1- (ash 1 63)))
+                  (or (< (second range) (- (ash 1 31))) (>= (third range) (ash 1 32))))
+             :i)
+            ((and (eq (nth 5 s) :integer)
+                  (integerp (second range)) (integerp (third range))
+                  (<= 0 (second range) (third range) (1- (ash 1 64)))
+                  (>= (third range) (ash 1 63)))
+             :u)
+            (t :e))))
   ;; the number of field slots of a structure of the shape SHAPE (0: none)
   (defun %shape-field-slots (shape) (if (integerp shape) (mod shape 64) 0))
 
@@ -97,6 +111,20 @@
   ;; is SBCL's (62 bits; Clysm's are 30 bits, and code written for SBCL
   ;; stores larger integers in slots declared FIXNUM).
   (defun %slot-integer-type (spec)
+    (when (and (consp spec) (eq (car spec) 'and) (cdr spec))
+      (let ((lo '*) (hi '*))
+        (dolist (part (cdr spec))
+          (let ((range (%slot-integer-type (%slot-type-expansion part))))
+            ;; A non-interval restriction, such as SATISFIES, must still
+            ;; go through the original type handling.
+            (unless range (return-from %slot-integer-type nil))
+            (when (integerp (second range))
+              (setq lo (if (integerp lo) (max lo (second range)) (second range))))
+            (when (integerp (third range))
+              (setq hi (if (integerp hi) (min hi (third range)) (third range))))))
+        (return-from %slot-integer-type
+          (unless (and (integerp lo) (integerp hi) (> lo hi))
+            (list 'integer lo hi)))))
     (flet ((bound (b inc)
              (cond ((or (null b) (eq b '*)) '*)
                    ((integerp b) b)
@@ -277,12 +305,14 @@
            ;; %MAKE-BIG-STRUCT), so that their compiled accessors take it
            (big-rep (and (null seq-kind) (not inline-rep) include-desc
                          (member (nth 6 include-desc) '(:fields :big))))
-           ;; the kinds of its slots, when some are double floats: :D for
-           ;; those, :E for the others; its type is then one of its own (a
-           ;; double float slot holds the number unboxed, src/typed.lisp)
+           ;; An included prefix keeps the physical fields of its parent,
+           ;; even when the child refines the declared type of a slot.
            (kinds (and inline-rep
-                       (let ((ks (mapcar (lambda (s) (if (%double-slot-type-p (caddr s)) :d :e)) all-slots)))
-                         (and (member :d ks) ks))))
+                       (let ((ks (append (or (nth 8 include-desc)
+                                             (mapcar (lambda (s) (if (%double-slot-type-p (third s)) :d :e))
+                                                     (second include-desc)))
+                                         (mapcar #'%slot-storage-kind own))))
+                         (and (some (lambda (k) (not (eq k :e))) ks) ks))))
            (field-rep (and inline-rep (not kinds)))
            ;; (for a structure of a slot vector or of typed slots: its depth only)
            (fields (and (null seq-kind) (+ (cond (field-rep size) (big-rep 32) (t 0))
@@ -292,7 +322,7 @@
            ;; of each of them, STRUCT-CLASS-INCLUDES-P in src/types.lisp)
            (desc (list seq-kind all-slots size names fields depth
                        (cond (kinds :typed) (field-rep :fields) (big-rep :big) (t :vector))
-                       (and include (null seq-kind) (cons include (nth 7 include-desc)))))
+                       (and include (null seq-kind) (cons include (nth 7 include-desc))) kinds))
            (class-slots (mapcar (lambda (s) (subseq s 0 4)) all-slots))
            (predicate (and named predicate))
            (keyvars (mapcar (lambda (s) (declare (ignore s)) (gensym "SLOT")) all-slots)))
@@ -517,6 +547,10 @@
 (defun %tstruct-gref (x i) (funcall (svref (%shape-ops x) 0) x i))
 (defun %tstruct-gset (x i v) (funcall (svref (%shape-ops x) 1) x i v))
 (defun %tstruct-copy (x) (funcall (svref (%shape-ops x) 3) x))
+(defun %signed-slot-value (v)
+  (if (typep v '(signed-byte 64)) v (%type-error v '(signed-byte 64))))
+(defun %unsigned-slot-value (v)
+  (if (typep v '(unsigned-byte 64)) v (%type-error v '(unsigned-byte 64))))
 ;; (what the compiled code does, for the interpreter: where the class's
 ;; functions are interpreted too, the instances have a slot vector, which
 ;; the accessors take by their general way)
@@ -528,7 +562,9 @@
         (%make-tstruct-default layout kinds))))
 (defun %make-tstruct-default (layout kinds)
   (let ((v (%make-simple-vector (length kinds) nil)) (i 0))
-    (dolist (k kinds) (when (eq k :d) (setf (svref v i) 0d0)) (setq i (+ i 1)))
+    (dolist (k kinds)
+      (case k (:d (setf (svref v i) 0d0)) ((:i :u) (setf (svref v i) 0)))
+      (setq i (+ i 1)))
     (%make-instance layout v)))
 (defun %copy-tstruct-slow (x class kinds)
   (declare (ignore class kinds))

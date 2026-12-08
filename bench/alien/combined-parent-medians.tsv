@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+std	integrated-plain-single	20.128416	3206776.0	1.7	17.95
+std	integrated-parent	20.275243	3211292.0	1.63	18.08

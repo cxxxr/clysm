@@ -1,0 +1,5 @@
+pid	tid	name	first_ticks	last_ticks	samples	cpus	ticks_per_second
+708407	708407	alien	86	11034	110	13	100
+708407	708408	finalizer	0	0	110	13	100
+708877	708877	alien	6	11057	111	13	100
+708877	708878	finalizer	0	0	111	13	100

@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	one-os-kept-pgo	11.970542	2700276.0	1.08	10.45
+init	specialized-stack-pgo	11.705095	2768076.0	1.07	10.35
+std	one-os-kept-pgo	15.459411	3191772.0	1.52	13.47
+std	specialized-stack-pgo	16.327945	3190924.0	1.58	13.86

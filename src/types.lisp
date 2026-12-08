@@ -254,6 +254,21 @@ compiler: in the file being compiled, or in the image), else NIL."
           ((eq dims '*) (anyrank-ty kind))
           (t (mkty +k-other+)))))
 
+(defun declared-integer-intersection (spec)
+  "The exact interval of a nonempty intersection of contiguous integer types."
+  (let ((range nil))
+    (labels ((visit (form)
+               (let ((type (expand-deftypes form)))
+                 (cond ((and (consp type) (eq (car type) 'and))
+                        (and (cdr type) (every #'visit (cdr type))))
+                       ((if (consp type)
+                            (member (car type) '(integer signed-byte unsigned-byte))
+                            (member type '(integer fixnum bit signed-byte unsigned-byte)))
+                        (let ((leaf (declared-ty type)))
+                          (setf range (if range (ty-intersect range leaf) leaf))))))))
+      (when (and (visit spec) (not (ty-bottom-p range)))
+        range))))
+
 (defun declared-ty (spec)
   "The type of the Lisp type specifier SPEC (an over-approximation)."
   (let* ((spec (expand-deftypes spec))
@@ -293,6 +308,10 @@ compiler: in the file being compiled, or in the image), else NIL."
                              (array-spec-ty (second spec) '*))
                             (t *ty-top*)))
         (function (mkty +k-func+))
+        (and
+         ;; Only intersect integer intervals. Other restrictions (e.g.
+         ;; SATISFIES) must keep their ordinary runtime type check.
+         (or (declared-integer-intersection spec) *ty-top*))
         (or (if (and (consp spec) (cdr spec))
                 (reduce #'ty-union (mapcar #'declared-ty (cdr spec)))
                 *ty-top*))
@@ -1139,6 +1158,7 @@ value, keeps its type, so that the code after is not taken to be unreachable)."
           ((ty-csingle-p ty) :c32)
           ((ty-int32-p ty) :i32)
           ((ty-int64-p ty) :i64)
+          ((ty-in-range-p ty 0 #xffffffffffffffff) :u64)
           (t nil))))
 
 (defun ti (node)
@@ -1613,14 +1633,17 @@ TYPE-ERROR there, it does not trap where it is used), else NIL."
           ((let ((checked (nth 5 slot)))
              (and checked (symbolp checked) (not (member checked '(:array :integer))) (struct-class-type-p checked)))
            (mkty +k-other+ nil nil (nth 5 slot)))
-          ;; an integer type within the fixnums (checked where written, as
-          ;; the classes are): a raw i32 (a wider type gains nothing:
-          ;; arithmetic in i64 and its result boxed by a call cost more
-          ;; than the generic way of small integers, d-particles 1.2 times
-          ;; as long with its FIXNUM slot of SBCL's 62 bits)
+          ;; Use checked integer bounds for fixnums and for fields whose
+          ;; physical representation already supplies an unboxed i64.
           ((and (eq (nth 5 slot) :integer) (consp (nth 6 slot)))
            (let ((ty (ignore-errors (declared-ty (nth 6 slot)))))
-             (and ty (ty-fixnum-p ty) ty)))
+             (and ty (or (ty-fixnum-p ty)
+                         (and (eq (prim-name (second node)) 'clysm-sys::%struct-tref)
+                              (eq (car (sixth node)) :const)
+                              (case (nth (nth 4 slot) (second (sixth node)))
+                                (:i (ty-int64-p ty))
+                                (:u (ty-in-range-p ty 0 #xffffffffffffffff)))))
+                  ty)))
           ((and (symbolp type) (struct-class-type-p type)) nil)
           (t (multiple-value-bind (kind spec ty) (struct-slot-array-kind node)
                (declare (ignore spec))

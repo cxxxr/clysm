@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	combined63	init	10.134062	10.30	2812048	1.49	8.34
+1	combined63-ref-facts	init	10.464649	10.57	2829120	1.56	8.58
+2	combined63-ref-facts	init	10.321431	10.36	2887968	1.56	8.44
+2	combined63	init	10.480707	10.52	2878780	1.53	8.62
+3	combined63	init	10.557127	10.60	2814848	1.59	8.64
+3	combined63-ref-facts	init	10.405063	10.45	2823524	1.56	8.53
+4	combined63-ref-facts	init	11.876187	11.95	2821724	1.57	9.99
+4	combined63	init	10.534612	10.58	2816796	1.54	8.67
+1	combined63	std	18.629278	18.67	3254404	2.48	15.44
+1	combined63-ref-facts	std	18.154676	18.20	3267056	2.58	15.04
+2	combined63-ref-facts	std	18.174643	18.22	3269260	2.53	15.08
+2	combined63	std	19.021793	19.07	3318972	2.46	16.02
+3	combined63	std	19.449725	19.51	3320184	2.52	16.38
+3	combined63-ref-facts	std	21.288714	21.37	3329788	2.55	18.21
+4	combined63-ref-facts	std	20.077364	20.15	3272180	2.50	17.03
+4	combined63	std	18.282596	18.33	3319452	2.46	15.29

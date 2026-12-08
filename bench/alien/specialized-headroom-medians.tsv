@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	specialized-stack-pgo	14.294338	2763516.0	0.93	13.09
+init	specialized-headroom-pgo	15.419931	2768700.0	1.16	13.97
+std	specialized-stack-pgo	14.082299	3189948.0	1.44	12.2
+std	specialized-headroom-pgo	14.204343	3194096.0	1.5	12.28

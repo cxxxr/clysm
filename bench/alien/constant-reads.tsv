@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	std	34.457582	34.67	3201304	3.71	30.19
+1	constant-reads	std	33.658397	33.87	3212700	5.14	27.96
+2	constant-reads	std	28.933570	29.17	3203776	3.27	25.11
+2	integrated-plain-single	std	33.065720	33.47	3208212	4.09	28.39
+3	integrated-plain-single	std	35.728910	36.07	3198792	5.40	29.77
+3	constant-reads	std	28.485014	28.82	3200912	3.28	24.66
+4	constant-reads	std	24.643227	24.78	3202244	2.30	21.78
+4	integrated-plain-single	std	34.146800	34.35	3203768	3.46	29.96
+5	integrated-plain-single	std	30.183470	30.36	3204888	1.93	27.71
+5	constant-reads	std	25.336805	25.48	3202284	2.76	21.82

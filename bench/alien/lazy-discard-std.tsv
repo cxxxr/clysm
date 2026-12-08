@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	specialized-stack-pgo	std	16.069230	16.11	3192968	1.88	13.72
+1	lazy-discard-pgo	std	15.015325	15.05	3288980	1.44	13.13
+2	lazy-discard-pgo	std	15.696200	15.73	3303596	1.51	13.70
+2	specialized-stack-pgo	std	15.258522	15.30	3191852	1.53	13.27
+3	specialized-stack-pgo	std	15.657063	15.70	3194596	1.48	13.72
+3	lazy-discard-pgo	std	15.623608	15.66	3291460	1.51	13.63
+4	lazy-discard-pgo	std	15.164752	15.20	3289672	1.47	13.24
+4	specialized-stack-pgo	std	15.908978	15.96	3194944	1.47	13.97
+5	specialized-stack-pgo	std	16.830424	16.92	3286612	1.48	14.88
+5	lazy-discard-pgo	std	17.098993	17.19	3291276	1.49	15.13

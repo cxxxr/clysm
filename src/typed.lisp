@@ -17,6 +17,7 @@
 (defun cg-rep (node rep)
   "Instructions leaving the value of NODE in representation REP (:eqref, :f64
 or :i32).  For :f64 / :i32 the type of NODE must be a double / fixnum."
+  (when (eq rep :u64) (return-from cg-rep (low-word-code node)))
   (if (eq rep :eqref)
       (cg node)
       (or (cg-rep-1 node rep)
@@ -37,6 +38,8 @@ bits; any other value is an i31 (no test of overflow or of the type)."
   ;; a reference representation: only variables are held in one
   (when (and (consp rep) (not (member (car node) '(:lref :lset :the))))
     (return-from cg-rep-1 nil))
+  (when (and (eq rep :i64) (eq (car node) :the) (trusted-word-operation-rep node))
+    (return-from cg-rep-1 (low-word-code (third node))))
   (case (car node)
     (:const (let ((v (second node)))
               (ecase rep
@@ -63,7 +66,8 @@ bits; any other value is an i31 (no test of overflow or of the type)."
              (when (unboxed-local-p lv)
                (let ((get `(:local.get ,(cdr (get-loc lv)))))
                  (cond ((eq (lvar-rep lv) rep) (rep-get-code rep (cdr (get-loc lv))))
-                       ((and (eq (lvar-rep lv) :i64) (eq rep :i32)) (list get :i32.wrap_i64))
+                       ((and (eq (lvar-rep lv) :u64) (eq rep :i64)) (list get))
+                       ((and (member (lvar-rep lv) '(:i64 :u64)) (eq rep :i32)) (list get :i32.wrap_i64))
                        ((and (eq (lvar-rep lv) :i32) (eq rep :i64)) (list get :i64.extend_i32_s)))))))
     (:lset (let ((lv (second node)))
              (when (and (eq (lvar-rep lv) rep) (unboxed-local-p lv))
@@ -104,12 +108,15 @@ bits; any other value is an i31 (no test of overflow or of the type)."
                        (:f64 (ty-double-p (node-ty node))))
                      (cg-block node nil nil rep)))))
     ((:prim :call)
-     (or (and (eq (car node) :call) (member rep '(:i32 :i64 :f64))
+     (or (and (eq (car node) :prim) (eq (node-op-name node) 'clysm-sys::%c-call)
+              (member rep '(:i32 :i64))
+              (funcall (prim-fn (second node)) (cddr node) rep))
+         (and (eq (car node) :call) (member rep '(:i32 :i64 :f64))
               (raw-call-rep-code node rep))
          (and (member (node-op-name node) '(clysm-sys::%aref1 svref row-major-aref clysm-sys::%aref2))
               (typed-elt-code node rep))
-         (and (eq (node-op-name node) 'clysm-sys::%struct-tref) (eq rep :f64)
-              (tstruct-ref-code node :f64))
+         (and (eq (node-op-name node) 'clysm-sys::%struct-tref) (member rep '(:f64 :i64))
+              (tstruct-ref-code node rep))
       (ecase rep
                      (:i64 (cond ((ty-int32-p (node-ty node)) `(,@(cg-rep node :i32) :i64.extend_i32_s))
                                  ((ty-int64-p (node-ty node))
@@ -581,6 +588,74 @@ with B not zero, as the helpers :divmod2 and :divmod3 compute it, or NIL."
 
 (defun i64-arg-p (node) (ty-int64-p (node-ty node)))
 
+(defun low-word-operation (node)
+  ;; Ring operations commute with truncation modulo 2^64. Both inputs
+  ;; must be integers: generic + or * could otherwise compute a float.
+  (and (eq (car node) :prim) (= (length (cddr node)) 2)
+       (member (node-op-name node) '(+ - * logand logior logxor))
+       (every (lambda (n) (ty-only-p (node-ty n) +k-int+)) (cddr node))
+       (node-op-name node)))
+
+(defun trusted-word-operation-rep (node)
+  ;; At safety zero THE promises that the final result fits. Intermediate
+  ;; integer sums and products may be arbitrary precision, but each ring
+  ;; operation preserves the low word of that final result.
+  (when (and (eq (fourth node) :trust) (not (fx-arg-p node))
+             (low-word-operation (third node)))
+    (cond ((and (i64-arg-p node) (not (i64-arg-p (third node)))) :i64)
+          ((and (fused-u64-p node) (not (fused-u64-p (third node)))) :u64))))
+
+(defun low-word-code (node)
+  "Generate the low 64 bits of an integer, preserving operand evaluation order."
+  (let ((op (low-word-operation node)))
+    (cond ((and (eq (car node) :const) (integerp (second node)))
+           `((:i64.const ,(ldb (byte 64 0) (second node)))))
+          ((and (eq (car node) :the) (not (trusted-fixnum-the-p node)))
+           (low-word-code (third node)))
+          ((and (member (car node) '(:if :let :progn :lset))
+                (cg-rep-1 node :u64)))
+          ((and (eq (car node) :prim) (eq (node-op-name node) 'clysm-sys::%c-call)
+                (funcall (prim-fn (second node)) (cddr node) :i64)))
+          ((and (eq (car node) :lref) (eq (lvar-rep (second node)) :u64)
+                (unboxed-local-p (second node)))
+           `((:local.get ,(cdr (get-loc (second node))))))
+          ;; Truncating a left shift never needs bits above the low word
+          ;; of the input. Wasm masks its count, hence the bound of 63.
+          ((and (eq (car node) :prim) (eq (node-op-name node) 'ash)
+                (ty-only-p (node-ty (third node)) +k-int+)
+                (ty-in-range-p (node-ty (fourth node)) 0 63))
+           `(,@(low-word-code (third node)) ,@(cg-rep (fourth node) :i64) :i64.shl))
+          ((and (eq (car node) :prim) (eq (node-op-name node) 'ash)
+                (eq (car (fourth node)) :const) (typep (second (fourth node)) '(integer -63 63))
+                (fused-u64-p (third node)))
+           (let ((count (second (fourth node))))
+             `(,@(low-word-code (third node)) (:i64.const ,(abs count))
+               ,(if (minusp count) :i64.shr_u :i64.shl))))
+          ((and (member (car node) '(:prim :call))
+                (eq (node-op-name node) 'clysm-sys::%struct-tref)
+                (tstruct-ref-code node :u64)))
+          ((and (member (car node) '(:prim :call))
+                (member (node-op-name node) '(clysm-sys::%aref1 row-major-aref clysm-sys::%aref2))
+                (typed-elt-code node :u64)))
+
+          ;; Negation modulo 2^64 is exact even for an integer whose
+          ;; mathematical negation is outside the signed machine range.
+          ((and (eq (car node) :prim) (eq (node-op-name node) '-)
+                (= (length (cddr node)) 1) (ty-only-p (node-ty (third node)) +k-int+))
+           `((:i64.const 0) ,@(low-word-code (third node)) :i64.sub))
+          (op
+           `(,@(low-word-code (third node)) ,@(low-word-code (fourth node))
+             ,(ecase op (+ :i64.add) (- :i64.sub) (* :i64.mul)
+                        (logand :i64.and) (logior :i64.or) (logxor :i64.xor))))
+          ((ty-int64-p (node-ty node)) (cg-rep node :i64))
+          (t (let ((code (cg node)))
+               ;; Both constructors preserve the low word for every input.
+               ;; Foreign reads and unsigned array accesses often end in one.
+               (if (member (car (last code)) '((:call :u64-int) (:call :i64-int))
+                           :test #'equal)
+                   (butlast code)
+                   (append code '((:call :int-i64)))))))))
+
 (defun exact-int-division-code (node)
   "(/ a k) of an integer A within 64 bits by a constant integer K (not 0 or
 -1): the quotient when K divides A, else the generic division (a ratio)."
@@ -750,6 +825,7 @@ when REP cannot hold every element."
         (:i64 (cond ((and (eq raw :i32) lo) (if (minusp lo) '(:i64.extend_i32_s) '(:i64.extend_i32_u)))
                     ((member kind '(:s64vec :u63vec)) nil)
                     (t :no)))
+        (:u64 (if (eq kind :u64vec) nil :no))
         (:f64 (if (eq wt :f64) nil :no))
         (:f32 (if (eq wt :f32) nil :no))
         (t :no)))))
@@ -767,13 +843,21 @@ locate slow-arg), the code evaluating it, the code leaving it in X (branching
 to SLOW unless it is a fixnum when its type is not known: a character or a
 negative fixnum is beyond any dimension compared unsigned) and the code
 pushing it for the generic function."
-  (if (i32-arg-p node)
-      (values `(,@(cg-rep node :i32) (:local.set ,x)) nil (subscript-box-code node x))
-      (let ((e (new-local)))
-        (values `(,@(cg node) (:local.set ,e))
-                `((:local.get ,e) (:ref.test :i31) :i32.eqz (:hint 0) (:br_if ,slow)
-                  (:local.get ,e) (:ref.cast! :i31) :i31.get_s (:local.set ,x))
-                `((:local.get ,e))))))
+  (cond ((i32-arg-p node)
+         (values `(,@(cg-rep node :i32) (:local.set ,x)) nil (subscript-box-code node x)))
+        ((i64-arg-p node)
+         (let ((w (new-local :i64)))
+           ;; Reject high bits before narrowing. Reconstruct the original
+           ;; subscript only if the generic error or header path needs it.
+           (values `(,@(cg-rep node :i64) (:local.set ,w))
+                   `((:local.get ,w) (:i64.const #x7fffffff) :i64.gt_u (:hint 0) (:br_if ,slow)
+                     (:local.get ,w) :i32.wrap_i64 (:local.set ,x))
+                   `((:local.get ,w) (:call :i64-int)))))
+        (t (let ((e (new-local)))
+             (values `(,@(cg node) (:local.set ,e))
+                     `((:local.get ,e) (:ref.test :i31) :i32.eqz (:hint 0) (:br_if ,slow)
+                       (:local.get ,e) (:ref.cast! :i31) :i31.get_s (:local.set ,x))
+                     `((:local.get ,e)))))))
 
 (defun array-locate-code (name args slow)
   "For an element access NAME of ARGS (the array and its subscripts, the nodes):
@@ -811,6 +895,27 @@ generic function."
         ;; a two-dimensional access to an array of unknown type: inline for
         ;; an array of elements of type T (a header over a simple vector)
         (if (ty-array-kind aty) (ty-array-kind aty) (values :vector :md2))
+      ;; A local already holding simple storage needs no array/header
+      ;; dispatch. Compare the *original* machine word with the length:
+      ;; this rejects a negative or oversized index before narrowing.
+      (let ((sub (first subs)))
+        (when (and kind (eq shape :vec) (not two) (null (cdr subs))
+                   (eq (lvar-rep-of a) (ref-rep kind))
+                   (not (i32-arg-p sub)) (or (i64-arg-p sub) (fused-u64-p sub))
+                   (case name
+                     ((svref clysm-sys::%svset) (eq kind :vector))
+                     ((char schar clysm-sys::%charset clysm-sys::%scharset) (eq kind :string))
+                     (t t)))
+          (let ((d (new-local `(:ref :null ,kind))) (w (new-local :i64)) (k (new-local :i32))
+                (rep (if (i64-arg-p sub) :i64 :u64)))
+            (return-from array-locate-code
+              (values `(,@(cg-rep a (ref-rep kind)) (:local.set ,d)
+                        ,@(cg-rep sub rep) (:local.set ,w))
+                      `((:local.get ,w) (:local.get ,d) :array.len :i64.extend_i32_u
+                        :i64.ge_u (:hint 0) (:br_if ,slow)
+                        (:local.get ,w) :i32.wrap_i64 (:local.set ,k))
+                      kind d k
+                      `((:local.get ,d) (:local.get ,w) ,@(box-rep-code rep)))))))
       ;; a simple vector of a known kind with a subscript of unknown type
       ;; (an element of a vector, a counter that may grow): the subscript is
       ;; tested to be a fixnum inline, as for an array of unknown type
@@ -905,19 +1010,10 @@ that kind; everything else goes to the helper, which handles every array."
 (defun speculative-locate-code-1 (name kind a sub slow)
   (let* ((header (member name '(clysm-sys::%aref1 clysm-sys::%aset1 char clysm-sys::%charset)))
          (e (new-local)) (d (new-local `(:ref :null ,kind))) (k (new-local :i32)) (k0 (new-local :i32))
-         ;; (a subscript known to be a 32-bit integer, (+ i j) of fixnums: as
-         ;; an i32; out of range it is beyond any dimension compared unsigned)
-         (fx (i32-arg-p sub)) (ie (unless fx (new-local)))
          (hit (cgensym "HIT")))
-    (progn
-      (values `(,@(cg a) (:local.set ,e)
-                ,@(if fx
-                      `(,@(cg-rep sub :i32) (:local.set ,k0))
-                      `(,@(cg sub) (:local.set ,ie))))
-              `(,@(if fx
-                      `((:local.get ,k0) (:local.set ,k))
-                      `((:local.get ,ie) (:ref.test :i31) :i32.eqz (:hint 0) (:br_if ,slow)
-                        (:local.get ,ie) (:ref.cast! :i31) :i31.get_s (:local.set ,k)))
+    (multiple-value-bind (setup locate slow-arg) (subscript-i32-parts sub k0 slow)
+      (values `(,@(cg a) (:local.set ,e) ,@setup)
+              `(,@locate (:local.get ,k0) (:local.set ,k)
                 (:block ,hit nil
                   (:local.get ,e) (:ref.test ,kind)
                   (:if nil nil ((:local.get ,e) (:ref.cast! ,kind) (:local.set ,d) (:br ,hit)))
@@ -941,9 +1037,7 @@ that kind; everything else goes to the helper, which handles every array."
                       (t `((:br ,slow)))))
                 (:local.get ,k) (:local.get ,d) :array.len :i32.lt_u :i32.eqz (:hint 0) (:br_if ,slow))
               kind d k
-              (if fx
-                  `((:local.get ,e) ,@(subscript-box-code sub k0))
-                  `((:local.get ,e) (:local.get ,ie)))))))
+              `((:local.get ,e) ,@slow-arg)))))
 
 (defun array-slow-returns-p (name args)
   "The generic function may return when the inline access does not apply:
@@ -1169,28 +1263,47 @@ or %STRUCT-ISET node, and whether it sets."
 ;;; ------------------------------------------------------------
 ;;; Structures with typed slots (runtime/struct.lisp)
 ;;; ------------------------------------------------------------
-;;; A structure some of whose slots are declared DOUBLE-FLOAT has a Wasm
-;;; type of its own: its slots of kinds KINDS (:D an f64 field, :E an eqref
-;;; one) after the $instance fields.  The type of KINDS is a subtype of the
+;;; A structure with unboxed slots has a Wasm type of its own. Its fields
+;;; after the $instance prefix are f64 (:D), i64 (:I), or eqref (:E).
+;;; The type of KINDS is a subtype of the
 ;;; type of KINDS but the last (of $siK when those are all :E), so a
 ;;; structure including another is of a subtype of its type.  Each module
 ;;; that uses the type defines it (types out of the base recursion group are
 ;;; equal across modules when they are defined alike).
 
+(defun tfield-rep (kind)
+  (ecase kind (:d :f64) (:i :i64) (:u :u64) (:e :eqref)))
+
+(defun tfield-raw-p (kind value)
+  (case kind (:d (ty-double-p (node-ty value))) (:i (ty-int64-p (node-ty value))) (:u (fused-u64-p value))))
+
+(defun tfield-unbox-code (kind val)
+  (ecase kind
+    (:d `((:local.get ,val) (:ref.test :double)
+          (:if nil :f64 ((:local.get ,val) (:ref.cast! :double) (:struct.get :double 0))
+               ((:local.get ,val) (:global.get ,(sym-global 'double-float))
+                ,@(lisp-call-instrs 'clysm-sys::%type-error 2) :unreachable))))
+    (:u `((:local.get ,val) ,@(lisp-call-instrs 'clysm-sys::%unsigned-slot-value 1)
+          (:call :int-i64)))
+    (:i `((:local.get ,val) (:ref.test :ibox)
+          (:if nil :i64 ((:local.get ,val) (:ref.cast! :ibox) (:struct.get :ibox 0))
+               ((:local.get ,val) ,@(lisp-call-instrs 'clysm-sys::%signed-slot-value 1)
+                (:call :int-i64)))))))
+
 (defun tshape-type (kinds)
   (cond ((null kinds) :sfield)
-        ((not (member :d kinds)) (sinst-type (length kinds)))
+        ((every (lambda (k) (eq k :e)) kinds) (sinst-type (length kinds)))
         (t (let ((name (intern (format nil "TS-~{~A~}" kinds) :keyword)))
              (unless (gethash name (clysm-wasm::wasm-module-type-table *m*))
                (let ((super (tshape-type (butlast kinds))))
                  (add-type *m* name
                            `(:sub (,super) nil
                                   (:struct ((:eqref t) ((:ref :vector) t) (:i32 t)
-                                            ,@(mapcar (lambda (k) (if (eq k :d) '(:f64 t) '(:eqref t))) kinds)))))))
+                                            ,@(mapcar (lambda (k) (list (rep-wasm-type (tfield-rep k)) t)) kinds)))))))
              name))))
 
 (defun tstruct-kinds (node)
-  (and (eq (car node) :const) (consp (second node)) (every (lambda (k) (member k '(:d :e))) (second node))
+  (and (eq (car node) :const) (consp (second node)) (every (lambda (k) (member k '(:d :i :u :e))) (second node))
        (<= (length (second node)) +struct-inline-max+)
        (second node)))
 
@@ -1219,9 +1332,10 @@ are fields or typed (its own instances are of exactly that type), else NIL."
       (let ((rep (nth 6 desc)))
         (case rep
           (:fields (let ((size (third desc))) (and (integerp size) (<= 1 size +struct-inline-max+) (sinst-type size))))
-          (:typed (let ((kinds (mapcar (lambda (sl) (if (member (third sl) '(double-float long-float)) :d :e))
-                                       (second desc))))
-                    (and (<= 1 (length kinds) +struct-inline-max+) (member :d kinds)
+          (:typed (let ((kinds (or (nth 8 desc)
+                                   (mapcar (lambda (sl) (if (member (third sl) '(double-float long-float)) :d :e))
+                                           (second desc)))))
+                    (and (<= 1 (length kinds) +struct-inline-max+)
                          (tshape-type kinds)))))))))
 
 ;;; A variable bound once (never assigned) to an object known to be of a
@@ -1329,60 +1443,57 @@ it in S as the Wasm type TY, branching to SLOW where it may not be of it."
              (:local.get ,o) (:ref.cast! ,ty) (:local.set ,s))))))
 
 (defun tstruct-ref-code (node rep)
-  "%STRUCT-TREF in REP (:EQREF, or :F64 for a slot of kind :D), or NIL."
+  "%STRUCT-TREF in REP, or NIL when the field has another representation."
   (destructuring-bind (x cls i kinds-node) (cddr node)
     (let ((k (const-int-node i)) (kinds (tstruct-kinds kinds-node)))
       (when (and k kinds (< -1 k (length kinds))
-                 (or (eq rep :eqref) (and (eq rep :f64) (eq (nth k kinds) :d))))
-        (let* ((ty (tshape-type kinds)) (d (eq (nth k kinds) :d)) (known (struct-class-known-p x cls))
+                 (or (eq rep :eqref) (eq rep (tfield-rep (nth k kinds)))))
+        (let* ((ty (tshape-type kinds)) (field-rep (tfield-rep (nth k kinds))) (known (struct-class-known-p x cls))
                (o (new-local)) (c (new-local)) (s (new-local `(:ref :null ,ty))) (l (new-local))
                (slow (cgensym "SLOW")) (done (cgensym "TREF")))
           ;; (the class is only loaded where it is compared)
           `(,@(cg x) (:local.set ,o) ,@(unless known `(,@(cg cls) (:local.set ,c)))
             ,@(cg-effect i) ,@(cg-effect kinds-node)
-            (:block ,done ,(if (eq rep :f64) :f64 :eqref)
+            (:block ,done ,(rep-block-type rep)
               (:block ,slow nil
                 ,@(if known
                       (known-struct-check-code o ty s slow x)
                       (tstruct-field-check-code o c ty s l slow))
                 (:local.get ,s) (:struct.get ,ty ,(sinst-field k))
-                ,@(when (and d (eq rep :eqref)) '((:struct.new :double)))
+                ,@(when (eq rep :eqref) (box-rep-code field-rep))
                 (:br ,done))
               (:local.get ,o) ,@(if known (cg cls) `((:local.get ,c))) (:i32.const ,k) :ref.i31
               ,@(lisp-call-instrs 'clysm-sys::%struct-ref 3)
-              ,@(when (eq rep :f64) (unbox-rep-code :f64 (mkty +k-double+))))))))))
+              ,@(unless (eq rep :eqref) (unbox-rep-code rep)))))))))
 
 (defun tstruct-set-code (node effect)
   "%STRUCT-TSET; with EFFECT leaving nothing, else the value."
   (destructuring-bind (x cls i v kinds-node) (cddr node)
     (let ((k (const-int-node i)) (kinds (tstruct-kinds kinds-node)))
       (when (and k kinds (< -1 k (length kinds)))
-        (let* ((ty (tshape-type kinds)) (d (eq (nth k kinds) :d)) (raw (and d (ty-double-p (node-ty v))))
+        (let* ((ty (tshape-type kinds)) (kind (nth k kinds)) (rep (tfield-rep kind))
+               (raw (tfield-raw-p kind v))
                (known (struct-class-known-p x cls))
                (o (new-local)) (c (new-local)) (s (new-local `(:ref :null ,ty))) (l (new-local))
-               (val (new-local)) (f (new-local :f64)) (slow (cgensym "SLOW")) (done (cgensym "TSET")))
+               (val (new-local)) (f (and raw (new-rep-local rep))) (slow (cgensym "SLOW")) (done (cgensym "TSET")))
           `(,@(cg x) (:local.set ,o) ,@(unless known `(,@(cg cls) (:local.set ,c))) ,@(cg-effect i)
-            ,@(if raw `(,@(cg-rep v :f64) (:local.set ,f)) `(,@(cg v) (:local.set ,val)))
+            ,@(if raw `(,@(cg-rep v rep) (:local.set ,f)) `(,@(cg v) (:local.set ,val)))
             ,@(cg-effect kinds-node)
             (:block ,done nil
               (:block ,slow nil
                 ,@(if known
                       (known-struct-check-code o ty s slow x)
                       (tstruct-field-check-code o c ty s l slow))
-                ,@(cond ((not d) `((:local.get ,s) (:local.get ,val) (:struct.set ,ty ,(sinst-field k))))
-                        (raw `((:local.get ,s) (:local.get ,f) (:struct.set ,ty ,(sinst-field k))))
-                        (t `((:local.get ,val) (:ref.test :double)
-                             (:if nil nil
-                                  ((:local.get ,s) (:local.get ,val) (:ref.cast! :double) (:struct.get :double 0)
-                                   (:struct.set ,ty ,(sinst-field k)))
-                                  ((:local.get ,val) (:global.get ,(sym-global 'double-float))
-                                   ,@(lisp-call-instrs 'clysm-sys::%type-error 2) :unreachable)))))
+                (:local.get ,s)
+                ,@(cond (raw `((:local.get ,f))) ((eq kind :e) `((:local.get ,val)))
+                        (t (tfield-unbox-code kind val)))
+                (:struct.set ,ty ,(sinst-field k))
                 (:br ,done))
               (:local.get ,o) ,@(if known (cg cls) `((:local.get ,c))) (:i32.const ,k) :ref.i31
-              ,@(if raw `((:local.get ,f) (:struct.new :double)) `((:local.get ,val)))
+              ,@(if raw `((:local.get ,f) ,@(box-rep-code rep)) `((:local.get ,val)))
               ,@(lisp-call-instrs 'clysm-sys::%struct-set 4) :drop)
             ,@(unless effect
-                (if raw `((:local.get ,f) (:struct.new :double)) `((:local.get ,val))))))))))
+                (if raw `((:local.get ,f) ,@(box-rep-code rep)) `((:local.get ,val))))))))))
 
 (defun tstruct-make-code (node)
   "%MAKE-TSTRUCT (all the slots), %MAKE-TSTRUCT-DEFAULT (none set) or
@@ -1393,28 +1504,25 @@ it in S as the Wasm type TY, branching to SLOW where it may not be of it."
        (let ((kinds (tstruct-kinds (second args))) (vals (cddr args)))
          (when (and kinds (= (length vals) (length kinds)))
            (let* ((ty (tshape-type kinds)) (c (new-local))
-                  (locals (mapcar (lambda (k v) (if (and (eq k :d) (ty-double-p (node-ty v))) (new-local :f64) (new-local)))
+                  (locals (mapcar (lambda (k v) (if (tfield-raw-p k v) (new-rep-local (tfield-rep k)) (new-local)))
                                   kinds vals)))
              `(,@(cg (first args)) (:local.set ,c) ,@(cg-effect (second args))
                ,@(loop for k in kinds for v in vals for loc in locals
-                       append (if (and (eq k :d) (ty-double-p (node-ty v)))
-                                  `(,@(cg-rep v :f64) (:local.set ,loc))
+                       append (if (tfield-raw-p k v)
+                                  `(,@(cg-rep v (tfield-rep k)) (:local.set ,loc))
                                   `(,@(cg v) (:local.set ,loc))))
                (:local.get ,c) (:local.get ,c) (:call :layout-inherits) (:i32.const 0)
                ,@(loop for k in kinds for v in vals for loc in locals
-                       append (cond ((not (eq k :d)) `((:local.get ,loc)))
-                                    ((ty-double-p (node-ty v)) `((:local.get ,loc)))
-                                    (t `((:local.get ,loc) (:ref.test :double)
-                                         (:if nil :f64 ((:local.get ,loc) (:ref.cast! :double) (:struct.get :double 0))
-                                              ((:local.get ,loc) (:global.get ,(sym-global 'double-float))
-                                               ,@(lisp-call-instrs 'clysm-sys::%type-error 2) :unreachable))))))
+                       append (if (or (eq k :e) (tfield-raw-p k v))
+                                  `((:local.get ,loc))
+                                  (tfield-unbox-code k loc)))
                (:struct.new ,ty))))))
       (clysm-sys::%make-tstruct-default
        (let ((kinds (tstruct-kinds (second args))) (c (new-local)))
          (when kinds
            `(,@(cg (first args)) (:local.set ,c) ,@(cg-effect (second args))
              (:local.get ,c) (:local.get ,c) (:call :layout-inherits) (:i32.const 0)
-             ,@(mapcar (lambda (k) (if (eq k :d) '(:f64.const 0d0) '(:ref.null :eq))) kinds)
+             ,@(mapcar (lambda (k) (ecase k (:d '(:f64.const 0d0)) ((:i :u) '(:i64.const 0)) (:e '(:ref.null :eq)))) kinds)
              (:struct.new ,(tshape-type kinds))))))
       (clysm-sys::%copy-tstruct
        (let ((kinds (tstruct-kinds (third args))))
@@ -1567,6 +1675,11 @@ type, where the type of the value shows it holds), else NIL."
                ((and (i64-arg-p a) (i64-arg-p b) (or (lvar-rep-of a) (lvar-rep-of b)))
                 `(,@(cg-rep a :i64) ,@(cg-rep b :i64)
                   ,(ecase name (< :i64.lt_s) (> :i64.gt_s) (<= :i64.le_s) (>= :i64.ge_s) (= :i64.eq) (/= :i64.ne))))
+               ((and (fused-u64-p a) (fused-u64-p b)
+                     (not (and (i64-arg-p a) (i64-arg-p b))))
+                `(,@(low-word-code a) ,@(low-word-code b)
+                  ,(ecase name (< :i64.lt_u) (> :i64.gt_u) (<= :i64.le_u) (>= :i64.ge_u)
+                              (= :i64.eq) (/= :i64.ne))))
                ((and (f64-arg-p a t) (f64-arg-p b t)
                      (or (ty-double-p (node-ty a)) (ty-double-p (node-ty b))
                          (ty-single-p (node-ty a)) (ty-single-p (node-ty b))))
@@ -1601,10 +1714,12 @@ type, where the type of the value shows it holds), else NIL."
              ((ty-double-p (node-ty a))
               `(,@(cg-rep a :f64) (:f64.const 0) ,(ecase name (zerop :f64.eq) (plusp :f64.gt) (minusp :f64.lt))))
              ((ty-single-p (node-ty a))
-              `(,@(cg-rep a :f32) (:f32.const 0.0) ,(ecase name (zerop :f32.eq) (plusp :f32.gt) (minusp :f32.lt))))))
+              `(,@(cg-rep a :f32) (:f32.const 0.0) ,(ecase name (zerop :f32.eq) (plusp :f32.gt) (minusp :f32.lt))))
+             (t (numeric-test-code node))))
       ((evenp oddp)
-       (when (i32-arg-p a)
-         `(,@(cg-rep a :i32) (:i32.const 1) :i32.and ,@(when (eq name 'evenp) '(:i32.eqz)))))
+       (if (i32-arg-p a)
+           `(,@(cg-rep a :i32) (:i32.const 1) :i32.and ,@(when (eq name 'evenp) '(:i32.eqz)))
+           (numeric-test-code node)))
       (clysm-sys::fixnump
        ;; (the check of a value given to a variable declared FIXNUM)
        (cond ((fx-arg-p a) `(,@(cg-effect a) (:i32.const 1)))
@@ -2006,6 +2121,11 @@ quotient is not finite (a value that is not finite, a zero divisor)."
                         '(:i32.popcnt)
                         (let ((n (new-local :i32)))
                           `(:i32.clz (:local.set ,n) (:i32.const 32) (:local.get ,n) :i32.sub))))))
+             ((fused-u64-p a)
+              ;; A word with bit 63 set is still a positive Lisp integer.
+              (if (eq name 'logcount)
+                  `(,@(low-word-code a) :i64.popcnt :i32.wrap_i64)
+                  `((:i32.const 64) ,@(low-word-code a) :i64.clz :i32.wrap_i64 :i32.sub)))
              ((i64-arg-p a)
               (let ((x (new-local :i64)))
                 `(,@(cg-rep a :i64) (:local.tee ,x) (:local.get ,x) (:i64.const 63) :i64.shr_s :i64.xor
@@ -2037,14 +2157,16 @@ quotient is not finite (a value that is not finite, a zero divisor)."
   "i32 code for a numeric predicate using the argument types, or NIL."
   (let* ((name (node-op-name node)) (args (cddr node)) (a (first args)) (b (second args)))
     (case name
-      ((zerop plusp minusp)
-       (when (i64-arg-p a)
-         `(,@(cg-rep a :i64) ,@(ecase name (zerop '(:i64.eqz))
-                                 (plusp '((:i64.const 0) :i64.gt_s))
-                                 (minusp '((:i64.const 0) :i64.lt_s))))))
-      ((evenp oddp)
-       (when (i64-arg-p a)
-         `(,@(cg-rep a :i64) :i32.wrap_i64 (:i32.const 1) :i32.and ,@(when (eq name 'evenp) '(:i32.eqz)))))
+      ((zerop plusp minusp evenp oddp)
+       (let ((signed (i64-arg-p a)))
+         (when (or signed (fused-u64-p a))
+           `(,@(if signed (cg-rep a :i64) (low-word-code a))
+             ,@(ecase name
+                 (zerop '(:i64.eqz))
+                 (plusp `((:i64.const 0) ,(if signed :i64.gt_s :i64.gt_u)))
+                 (minusp `((:i64.const 0) ,(if signed :i64.lt_s :i64.lt_u)))
+                 (evenp '(:i32.wrap_i64 (:i32.const 1) :i32.and :i32.eqz))
+                 (oddp '(:i32.wrap_i64 (:i32.const 1) :i32.and)))))))
       (logbitp
        ;; a constant index into an integer within 64 bits
        (let ((k (and a (const-int-node a))))

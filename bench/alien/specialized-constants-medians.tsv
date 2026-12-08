@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	specialized-stack-pgo	16.03491	2738048.0	1.73	13.97
+init	specialized-constants-pgo	14.942843	2697576.0	1.18	13.59
+std	specialized-stack-pgo	23.626635	3189640.0	2.07	20.42
+std	specialized-constants-pgo	17.414281	3194156.0	1.7	15.13

@@ -61,6 +61,7 @@ modules compiled in it import (*LIVE-IMPORTED-HELPERS*).")
         *compiled-lams* (make-hash-table :test 'eq)
         *extra-types* (make-hash-table :test 'equal)
         *ltv-counter* 0
+        *ltv-globals* (make-hash-table :test 'eq)
         *called-functions* (make-hash-table :test 'eq)
         *initial-symbol-values* (make-hash-table :test 'eq)
         *deferred-macros* nil
@@ -1164,6 +1165,12 @@ compiled, before it is encoded (STATIC-FINISH: *LIVE-DUMP*).")
         (add-export *m* "native_callback" :func :native-callback)
         (add-export *m* "native_exit_tag" :global (sym-global 'clysm-sys::%exit-tag))
         (add-export *m* "native_exit_value" :global (sym-global 'clysm-sys::%exit-value))
+        ;; The declared type identifies the immutable Lisp integer box to
+        ;; the native translator even when debug names have been stripped.
+        (add-global *m* :native-integer-box '(:ref :null :ibox) nil '((:ref.null :ibox)))
+        (add-export *m* "native_integer_box" :global :native-integer-box)
+        (add-global *m* :native-instance '(:ref :null :instance) nil '((:ref.null :instance)))
+        (add-export *m* "native_instance" :global :native-instance)
         (add-export *m* "native_bind" :func :bind)
         (add-export *m* "native_unbind" :func :unbind-to)
         (add-export *m* "native_hash_key" :global :ih-key)

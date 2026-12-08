@@ -34,7 +34,7 @@
     *compiler-macros* *global-defuns* *lam-counter* *warnings* *toplevel-lams* *current-toplevel*
     *toplevel-nodes* *toplevel-weight* *symbol-globals* *symbol-global-table* *const-globals*
     *const-table* *const-string-table* *data-strings* *const-counter* *closure-globals*
-    *closure-global-names* *misc-globals* *pending-lams* *compiled-lams* *extra-types* *ltv-counter*
+    *closure-global-names* *misc-globals* *pending-lams* *compiled-lams* *extra-types* *ltv-counter* *ltv-globals*
     *called-functions* *initial-symbol-values* *deferred-macros* *macros-ready* *dynamic-functions*
     *runtime-consts* *js-name-cell-globals* *name-cells-at-start* *node-types* *ti-analyzed* *spec-clones* *raw-clones* *spec-cloneable*
     *inline-candidates* *inlined-into* *declared-inline* *declared-ftypes* *lvar-lams* *read-package*

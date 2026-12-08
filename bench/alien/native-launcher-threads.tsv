@@ -1,0 +1,3 @@
+build	os_threads_at_sample	thread_cpu	final_init_verdict
+canonical-control	2	11	58547 accepted, 0 failed
+canonical-one-os	1	11	58547 accepted, 0 failed

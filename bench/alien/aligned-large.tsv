@@ -1,0 +1,13 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	canonical-control	std	20.211772	20.30	3226804	2.22	17.47
+1	aligned-large	std	23.149205	23.26	3225568	1.75	20.85
+2	aligned-large	std	19.649658	19.73	3238588	1.78	17.33
+2	canonical-control	std	21.475200	21.57	3218044	1.76	19.16
+3	canonical-control	std	21.452323	21.51	3223784	1.80	19.07
+3	aligned-large	std	23.782863	23.87	3231820	1.84	21.36
+4	aligned-large	std	20.139552	20.22	3223264	1.76	17.80
+4	canonical-control	std	17.844142	17.89	3233436	1.71	15.60
+5	canonical-control	std	17.205825	17.25	3215148	1.65	15.07
+5	aligned-large	std	16.652459	16.70	3230880	1.60	14.56
+6	aligned-large	std	16.724299	16.77	3223400	1.65	14.60
+6	canonical-control	std	17.193714	17.24	3231252	1.63	15.09

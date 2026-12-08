@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+mathlib	word-packed	29.9339315	9700252.0	25.075	0.0
+mathlib	gc-mask	29.522351999999998	9709546.0	24.59	0.0

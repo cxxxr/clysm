@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	init	18.598978	18.91	2768648	3.03	15.15
+1	accounted-arenas	init	24.877506	25.17	2830368	1.54	23.03
+2	accounted-arenas	init	26.157244	26.34	2762516	2.41	23.29
+2	integrated-plain-single	init	18.810874	18.99	2710760	1.28	17.18
+3	integrated-plain-single	init	26.123415	26.33	2783216	1.78	24.01
+3	accounted-arenas	init	19.036252	19.17	2763840	1.59	17.14
+4	accounted-arenas	init	19.693491	19.86	2833820	1.20	18.18
+4	integrated-plain-single	init	16.068092	16.17	2713052	1.27	14.48
+1	integrated-plain-single	std	31.450343	31.62	3205028	3.11	27.80
+1	accounted-arenas	std	25.172316	25.30	3293724	2.27	22.36
+2	accounted-arenas	std	17.515623	17.58	3290228	2.13	14.89
+2	integrated-plain-single	std	16.956452	17.03	3205844	1.64	14.84
+3	integrated-plain-single	std	23.215537	23.36	3204168	1.69	21.03
+3	accounted-arenas	std	29.382521	29.65	3287524	3.50	25.35
+4	accounted-arenas	std	31.317088	31.61	3285164	4.89	25.89
+4	integrated-plain-single	std	27.218449	27.50	3201708	3.47	23.20

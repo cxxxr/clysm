@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	integrated-plain-single	18.704926	2740850.0	1.53	16.165
+init	accounted-arenas	22.285498500000003	2797104.0	1.565	20.605
+std	integrated-plain-single	25.216993000000002	3204598.0	2.4	22.115000000000002
+std	accounted-arenas	27.2774185	3288876.0	2.885	23.855

@@ -1,0 +1,7 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	word-packed	9.147679499999999	2749988.0	0.95	7.9350000000000005
+init	early-array-guard	9.1340675	2749296.0	0.93	7.9350000000000005
+init	early-single	8.7310125	2787796.0	0.92	7.55
+std	word-packed	17.755214000000002	3232428.0	1.585	15.605
+std	early-array-guard	16.937104499999997	3236944.0	1.5750000000000002	14.885
+std	early-single	18.162775500000002	3228536.0	1.595	16.005

@@ -1,0 +1,9 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	combined63	mathlib	37.239587	37.42	10926760	30.87	0.00
+1	combined63-sweep-count	mathlib	35.705851	35.97	10925296	29.59	0.02
+2	combined63-sweep-count	mathlib	34.993748	35.15	10927504	28.87	0.00
+2	combined63	mathlib	35.833265	36.01	10926348	29.43	0.00
+3	combined63	mathlib	37.902334	38.14	10926488	31.65	0.00
+3	combined63-sweep-count	mathlib	38.873048	39.09	10927384	32.47	0.00
+4	combined63-sweep-count	mathlib	38.674106	38.89	10927776	32.12	0.00
+4	combined63	mathlib	38.192517	38.50	10925964	31.45	0.02

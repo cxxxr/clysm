@@ -21,6 +21,7 @@
 (defvar *compiled-lams* (make-hash-table :test 'eq))
 (defvar *extra-types* (make-hash-table :test 'equal))
 (defvar *ltv-counter* 0)
+(defvar *ltv-globals* (make-hash-table :test 'eq))
 
 (defun sym-global (sym)
   (unless (gethash sym *symbol-global-table*)
@@ -361,7 +362,7 @@ catch non-local exits, innermost first: (:block blk), (:tagbody tb) or
       (if (eq (first rep) :md2)
           '(:ref :null :mdarray)        ; (:md2 kind): an array header
           `(:ref :null ,(second rep)))  ; (:ref kind): a reference to a storage type
-      (ecase rep (:eqref :eqref) (:f64 :f64) (:f32 :f32) (:i32 :i32) (:i64 :i64))))
+      (ecase rep (:eqref :eqref) (:f64 :f64) (:f32 :f32) (:i32 :i32) ((:i64 :u64) :i64))))
 
 (defun rep-block-type (rep)
   "The block type of a block leaving a value of REP."
@@ -661,6 +662,7 @@ them from the header again, in a loop), else NIL."
     (:c64 '((:struct.new :complex-d)))
     (:c32 '((:struct.new :complex-s)))
     (:i32 (if (or (null ty) (ty-fixnum-p ty)) '(:ref.i31) '((:call :box-i32))))
+    (:u64 '((:call :u64-int)))
     (:i64 '((:call :i64-int)))))
 (defun unbox-rep-code (rep &optional ty)
   (when (consp rep)
@@ -679,6 +681,7 @@ them from the header again, in a loop), else NIL."
                 `((:local.tee ,tmp) (:ref.test :i31)
                   (:if nil :i32 ((:local.get ,tmp) (:ref.cast! :i31) :i31.get_s)
                        ((:local.get ,tmp) (:call :int-i64) :i32.wrap_i64))))))
+    (:u64 '((:call :int-i64)))
     (:i64 (if (and ty (ty-fixnum-p ty))
               '((:ref.cast! :i31) :i31.get_s :i64.extend_i32_s)
               (let ((tmp (new-local)))
@@ -977,10 +980,11 @@ values (mv-count must be valid).  TAIL: value is returned from the function."
       (:unwind-protect (cg-unwind-protect node mv))
       (:mvcall (cg-mvcall node mv tail))
       (:mvprog1 (cg-mvprog1 node mv))
-      (:the (if (trusted-fixnum-the-p node)
-                ;; (SAFETY 0): an integer declared a fixnum is one (wrapped to 32 bits)
-                `(,@(cg-rep node :i32) :ref.i31 ,@(when mv (mv-one)))
-                (cg (third node) mv tail)))
+      (:the (let ((rep (trusted-word-operation-rep node)))
+              (cond (rep `(,@(low-word-code (third node)) ,@(box-rep-code rep) ,@(when mv (mv-one))))
+                    ((trusted-fixnum-the-p node)
+                     `(,@(cg-rep node :i32) :ref.i31 ,@(when mv (mv-one))))
+                    (t (cg (third node) mv tail)))))
       (:ltv (cg-ltv node mv))
       (:progv (cg-progv node mv))
       (:wasm (cg-wasm node mv))
@@ -3463,8 +3467,13 @@ buffer), with no list or argument vector; else the generic way."
                 `((:global.get ,(js-name-cell-global obj)))
                 (cg-const obj))
           ,@(when mv (mv-one))))))
-  (let ((g (list :ltv (incf *ltv-counter*))) (l (cgensym "LTV")))
-    (push (list g :eqref t '((:ref.null :eq))) *misc-globals*)
+  ;; Specialized entries compile the same IR node. Its lazy initializer
+  ;; must return the same object regardless of which entry executes first.
+  (let ((g (or (gethash node *ltv-globals*)
+               (let ((name (list :ltv (incf *ltv-counter*))))
+                 (push (list name :eqref t '((:ref.null :eq))) *misc-globals*)
+                 (setf (gethash node *ltv-globals*) name))))
+        (l (cgensym "LTV")))
     (let ((value-code (let ((*fs* *fs*))
                         (let ((name (struct-class-node-name node)))
                           (if name
@@ -3771,9 +3780,11 @@ copies and no entry versions.")
                      (labels ((walk (node)
                                 (when (> (incf n) (spec-max-nodes lam)) (return-from spec-body-cloneable-p
                                                                        (setf (gethash lam *spec-cloneable*) nil)))
+                                ;; (a LOAD-TIME-VALUE: the copies would share its cell
+                                ;; (*LTV-GLOBALS*), but copying every function that has one
+                                ;; grew the module of tests/lib/one.lisp by 3% for no measured
+                                ;; gain; the class of a structure, the accessors' test, is copied)
                                 (when (and (member (car node) '(:lambda :flet :labels :ltv))
-                                           ;; (the class of a structure: the accessors' test; evaluated
-                                           ;; once more in the copy, with the same value)
                                            (not (and (eq (car node) :ltv) (struct-class-node-name node))))
                                   (return-from spec-body-cloneable-p (setf (gethash lam *spec-cloneable*) nil)))
                                 (map-subnodes #'walk node)))

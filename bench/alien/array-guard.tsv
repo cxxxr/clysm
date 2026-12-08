@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-packed	init	14.748741	14.88	2717552	1.40	13.04
+1	word-packed-array-guard	init	13.451103	13.57	2720832	1.04	12.09
+2	word-packed-array-guard	init	11.694083	11.76	2722056	1.06	10.32
+2	word-packed	init	12.079577	12.16	2789996	1.06	10.72
+3	word-packed	init	16.382766	16.52	2789768	1.11	14.96
+3	word-packed-array-guard	init	15.379459	15.55	2788904	1.34	13.73
+4	word-packed-array-guard	init	15.184823	15.32	2718896	1.57	13.29
+4	word-packed	init	18.369323	18.56	2719080	1.44	16.59
+1	word-packed	std	28.930377	29.11	3230788	4.03	24.31
+1	word-packed-array-guard	std	32.773651	33.00	3239712	3.40	28.81
+2	word-packed-array-guard	std	30.775961	30.96	3227424	3.23	26.95
+2	word-packed	std	35.303182	35.52	3230488	3.95	30.80
+3	word-packed	std	35.265087	35.54	3219120	3.81	30.91
+3	word-packed-array-guard	std	33.777946	34.51	3208668	4.66	28.52
+4	word-packed-array-guard	std	36.718934	37.08	3214592	4.54	31.57
+4	word-packed	std	38.234620	38.52	3219556	4.35	33.32

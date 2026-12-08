@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	integrated-single-pgo	17.590938	2769544.0	1.11	15.68
+init	integrated-guard-pgo	18.155018	2699588.0	1.39	15.74
+std	integrated-single-pgo	20.509981	3189736.0	1.79	18.12
+std	integrated-guard-pgo	18.690629	3199984.0	1.65	15.37

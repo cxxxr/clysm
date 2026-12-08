@@ -1,0 +1,9 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-packed	mathlib	32.282027	32.65	9699704	27.36	0.01
+1	gc-mask	mathlib	29.687984	29.89	9708200	24.72	0.02
+2	gc-mask	mathlib	28.299002	28.43	9709528	23.39	0.00
+2	word-packed	mathlib	29.822835	29.95	9700212	24.95	0.00
+3	word-packed	mathlib	29.313357	29.45	9700292	24.46	0.00
+3	gc-mask	mathlib	30.118750	30.25	9709640	25.23	0.00
+4	gc-mask	mathlib	29.356720	29.48	9709564	24.46	0.00
+4	word-packed	mathlib	30.045028	30.18	9700292	25.20	0.00

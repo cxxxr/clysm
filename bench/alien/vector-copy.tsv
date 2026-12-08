@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-packed	std	23.627483	23.77	3231824	2.56	20.34
+1	vector-copy	std	18.138182	18.18	3230140	1.74	15.93
+2	vector-copy	std	17.655279	17.70	3235608	1.66	15.51
+2	word-packed	std	18.005132	18.05	3228576	1.63	15.91
+3	word-packed	std	19.863208	19.93	3217240	1.68	17.70
+3	vector-copy	std	20.346759	20.43	3241188	1.66	18.20
+4	vector-copy	std	18.700823	18.75	3239960	1.68	16.53
+4	word-packed	std	20.008665	20.08	3235544	1.70	17.80
+5	word-packed	std	20.724706	20.79	3230052	1.68	18.52
+5	vector-copy	std	19.668033	19.73	3223772	1.76	17.37

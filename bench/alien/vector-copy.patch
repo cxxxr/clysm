@@ -1,0 +1,24 @@
+--- a/src/nbe/value.lisp
++++ b/src/nbe/value.lisp
+@@ -1180,7 +1180,9 @@
+   (declare (simple-vector prefix args) (type (and fixnum unsigned-byte) start size) (type (unsigned-byte 64) acc)
+            (type (and fixnum unsigned-byte) bits))
+   (let ((values (make-array size)) (old (length prefix)))
+-    (dotimes (i old) (raw-set values i (svref prefix i)))
++    (if (<= old size)
++        (replace (the simple-vector values) prefix)
++        (dotimes (i old) (raw-set values i (svref prefix i))))
+     (loop for i of-type (and fixnum unsigned-byte) from old below size
+           for j of-type (and fixnum unsigned-byte) from start
+           for arg = (svref args j)
+@@ -1293,7 +1295,9 @@
+       (stat :frame-miss)
+       (let* ((bits (if open 1 0))
+              (values (make-array n)))
+-        (dotimes (i n) (raw-set values i (svref buf i)))
++        (if (<= n (length buf))
++            (replace (the simple-vector values) buf)
++            (dotimes (i n) (raw-set values i (svref buf i))))
+         (store-vtab-value tab vec slot hash (%eframe bits values))))))
+ 
+ (defun copy-env-slots (env buf start)

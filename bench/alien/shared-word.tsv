@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	init	18.812519	19.04	2704304	2.41	16.08
+1	shared-word	init	14.288231	14.71	2781400	2.75	11.22
+2	shared-word	init	17.906677	18.07	2787512	2.30	15.30
+2	integrated-plain-single	init	17.715206	17.85	2709716	1.69	15.69
+3	integrated-plain-single	init	17.322253	17.47	2778128	1.70	15.29
+3	shared-word	init	16.239500	16.40	2783796	1.23	14.68
+4	shared-word	init	13.946312	14.04	2784848	1.26	12.34
+4	integrated-plain-single	init	22.915302	23.12	2707300	1.69	20.90
+1	integrated-plain-single	std	27.941492	28.10	3203380	3.28	24.11
+1	shared-word	std	28.154934	28.30	3201812	2.93	24.42
+2	shared-word	std	23.532998	23.65	3207368	2.74	20.27
+2	integrated-plain-single	std	29.474260	29.61	3202340	4.64	24.32
+3	integrated-plain-single	std	21.803273	21.91	3191896	1.78	19.57
+3	shared-word	std	26.882294	27.09	3189516	3.11	23.23
+4	shared-word	std	24.732267	24.86	3193572	1.86	22.36
+4	integrated-plain-single	std	27.070614	27.23	3200412	3.31	23.21

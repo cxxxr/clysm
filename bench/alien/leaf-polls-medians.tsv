@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	word-packed	18.528636	2767938.0	1.3650000000000002	16.16
+init	word-packed-leaf-poll	19.778728	2714812.0	2.065	17.65
+std	word-packed	29.086095	3216646.0	3.39	24.905
+std	word-packed-leaf-poll	23.045614999999998	3224134.0	1.8450000000000002	20.775

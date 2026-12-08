@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	word-packed	18.06302	2783176.0	2.19	16.09
+init	word-packed-single	19.631695	2779494.0	2.21	17.82
+std	word-packed	31.161066499999997	3223352.0	3.895	26.869999999999997
+std	word-packed-single	33.1835855	3221242.0	3.44	29.185000000000002

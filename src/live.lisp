@@ -26,6 +26,7 @@
     (*closure-globals* nil)
     (*closure-global-names* (make-hash-table :test 'equal))
     (*misc-globals* nil)
+    (*ltv-globals* (make-hash-table :test 'eq))
     (*fasl-guard-globals* (make-hash-table :test 'equal))
     (*fasl-guards-set* (make-hash-table :test 'equal))
     (*fasl-guards-pending* nil)

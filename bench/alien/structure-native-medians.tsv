@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+std	word-packed	17.707233	3227360.0	1.58	15.39
+std	inherited-shadow	17.20472	3227816.0	1.63	14.95
+std	heap-tag	16.938796	3219492.0	1.59	14.83
+std	reference-type	18.57201	3235220.0	1.63	16.42

@@ -1,0 +1,11 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	word-packed-pgo	8.6732515	2739660.0	0.925	7.465
+init	local-interval-pgo	8.754059	2775480.0	0.93	7.56
+init	early-single-pgo	8.426475	2771680.0	0.9	7.25
+init	word-zen-pgo	8.97077	2739140.0	1.085	7.405
+init	clang-word-pgo	9.193838	2780296.0	0.92	7.975
+std	word-packed-pgo	16.333556	3214998.0	1.57	14.275
+std	local-interval-pgo	15.8278355	3200392.0	1.55	13.785
+std	early-single-pgo	16.147844499999998	3211484.0	1.525	14.145
+std	word-zen-pgo	16.64778	3212180.0	1.795	14.025
+std	clang-word-pgo	16.6982805	3212236.0	1.48	14.73

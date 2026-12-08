@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-packed	init	21.700821	21.99	2714156	2.48	18.88
+1	word-packed-single	init	15.276427	15.37	2786916	2.66	12.27
+2	word-packed-single	init	19.266303	19.41	2714048	1.17	17.75
+2	word-packed	init	19.523149	19.69	2777884	1.90	17.29
+3	word-packed	init	15.485409	15.57	2788468	3.07	12.09
+3	word-packed-single	init	19.997087	20.15	2784068	1.76	17.89
+4	word-packed-single	init	21.543439	21.70	2774920	2.81	18.41
+4	word-packed	init	16.602891	16.70	2790932	1.36	14.89
+1	word-packed	std	31.077165	31.25	3226212	3.71	26.83
+1	word-packed-single	std	29.760000	29.92	3224212	4.84	24.34
+2	word-packed-single	std	32.029018	32.22	3217132	3.33	28.14
+2	word-packed	std	34.884998	35.22	3220492	4.17	30.12
+3	word-packed	std	31.217408	31.43	3232952	3.75	26.91
+3	word-packed-single	std	34.338153	34.57	3219544	3.55	30.23
+4	word-packed-single	std	35.454244	35.66	3222940	2.29	32.59
+4	word-packed	std	31.104725	31.31	3206332	4.04	26.50

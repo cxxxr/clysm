@@ -1,0 +1,7 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	word-packed-pgo	8.505884	2773010.0	0.895	7.35
+init	early-single-pgo	8.2566755	2771436.0	0.875	7.125
+init	word-zen-pgo	8.927154	2703964.0	1.07	7.4
+std	word-packed-pgo	15.153894000000001	3207814.0	1.4449999999999998	13.085
+std	early-single-pgo	14.6913875	3302550.0	1.4049999999999998	12.84
+std	word-zen-pgo	15.5462215	3211758.0	1.66	13.075

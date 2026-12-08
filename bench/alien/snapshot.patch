@@ -1,0 +1,29 @@
+--- a/src/cli/main.lisp
++++ b/src/cli/main.lisp
+@@ -212,6 +212,13 @@
+ (defun call-with-gc-headroom (bytes fn)
+   "Call FN with at least BYTES of GC headroom and restore the nursery setting."
+   (declare (function fn) (type (unsigned-byte 40) bytes))
++  #+clysm
++  (if (zerop bytes) (funcall fn)
++      (let ((old (sys::%c-call "rt_gc_set_nursery" "l(l)" bytes)))
++        (unwind-protect
++            (progn (sys::%c-call "rt_gc_snapshot" "v()") (funcall fn))
++          (sys::%c-call "rt_gc_set_nursery" "l(l)" old))))
++  #-clysm
+   (let ((old (the (and fixnum unsigned-byte) (sb-ext:bytes-consed-between-gcs))))
+     (if (<= bytes old)
+         (funcall fn)
+--- a/src/compat/clysm.lisp
++++ b/src/compat/clysm.lisp
+@@ -175,7 +175,9 @@
+ (defun sb-vm:arena-p (x) (declare (ignore x)) nil)
+ (defun sb-vm:new-arena (&rest args) (declare (ignore args)) (%make-arena))
+ (defun sb-vm:destroy-arena (a) (declare (ignore a)) nil)
+-(defun sb-vm:rewind-arena (a) (setf (arena-allocation-start a) (sb-ext:get-bytes-consed)) nil)
++(defun sb-vm:rewind-arena (a)
++  (sys::%c-call "rt_gc_checkpoint" "v()")
++  (setf (arena-allocation-start a) (sb-ext:get-bytes-consed)) nil)
+ (defun sb-vm:switch-to-arena (a) (declare (ignore a)) nil)
+ (defun sb-vm:unuse-arena () nil)
+ (defun sb-vm:thread-current-arena () nil)

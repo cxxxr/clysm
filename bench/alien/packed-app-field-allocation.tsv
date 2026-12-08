@@ -1,0 +1,3 @@
+build	input	input_open_counter	snapshot_counter	exit_counter	bytes_before_snapshot	cpu
+specialized-stack-plain	mathlib	43027920	10286690208	10286715664	10243662288	7
+packed-app	mathlib	43028024	9554199480	9554224784	9511171456	7

@@ -1,6 +1,6 @@
 /* clysm-rt.h — the runtime of Clysm's native back end (native/wasm-c.lisp)
  *
- * A reference (R) is 0 (null), an i31 ((value << 1) | 1), the address of a
+ * A reference (R) is 0 (null), a tagged immediate integer, the address of a
  * C function (a function reference), or the address of an object of the
  * heap: a header word (u32 type id, u32 the length of an array) and the
  * fields or elements.  See docs/NATIVE.md. */
@@ -60,6 +60,11 @@ extern _Thread_local u64 rt_xargs[256];
 #include <setjmp.h>
 #include <stdatomic.h>
 extern _Atomic int rt_parallel, rt_stopping;
+#ifdef CLYSM_SINGLE_THREAD
+#define RT_WORKERS_ENABLED 0
+#else
+#define RT_WORKERS_ENABLED 1
+#endif
 extern _Thread_local void *rt_stack_base;
 extern _Thread_local R rt_local_roots[3]; /* dynstate, multiple values, hash cache */
 void rt_attach_main(void);
@@ -78,11 +83,14 @@ static inline __attribute__((always_inline)) void *rt_stack_pointer(void) {
 void rt_park(void *low);
 #define RT_FOREIGN_ENTER(saved) do { __builtin_unwind_init(); (void)setjmp(saved); rt_park(rt_stack_pointer()); } while (0)
 void rt_resume(void);
+#ifdef CLYSM_SINGLE_THREAD
+void rt_start_main_stack(size_t size, void (*entry)(void));
+#endif
 void rt_safepoint_slow(void);
 /* (always_inline: every function entry and loop polls, and GCC does not
  * inline a plain static inline function at -O1) */
 static inline __attribute__((always_inline)) void rt_safepoint(void) {
-  if (RT_UNLIKELY(atomic_load_explicit(&rt_stopping, memory_order_relaxed))) rt_safepoint_slow();
+  if (RT_WORKERS_ENABLED && RT_UNLIKELY(atomic_load_explicit(&rt_stopping, memory_order_relaxed))) rt_safepoint_slow();
 }
 void *rt_callback_enter(void);
 void rt_heap_lock(void);
@@ -120,17 +128,18 @@ void rt_lisp_callback(u64 f, u64 frame);  /* made by the translation */
 
 /* objects */
 #define RT_TID(v) (*(u32 *)(v))
-#define RT_IS_TID(v, t) ((v) != 0 && !((v) & 1) && RT_TID(v) == (t))
-#define RT_IN_TIDS(v, lo, span) ((v) != 0 && !((v) & 1) && (u32)(RT_TID(v) - (lo)) <= (u32)(span))
+#define RT_HEAP_REF(v) ((v) != 0 && !((v) & 3))
+#define RT_IS_TID(v, t) (RT_HEAP_REF(v) && RT_TID(v) == (t))
+#define RT_IN_TIDS(v, lo, span) (RT_HEAP_REF(v) && (u32)(RT_TID(v) - (lo)) <= (u32)(span))
 #define RT_FLD(ct, p, off) (*(ct *)((char *)(p) + (off)))
 #define RT_ALEN(a) (*(u32 *)((char *)(a) + 4))
 #define RT_AELT(ct, a, i) (((ct *)((char *)(a) + 8))[i])
 #define RT_ACHECK(a, i) do { if (RT_UNLIKELY((u32)(i) >= RT_ALEN(a))) rt_trap("array index out of bounds"); } while (0)
 #define RT_ARANGE(a, i, n) do { if (RT_UNLIKELY((u64)(u32)(i) + (u32)(n) > RT_ALEN(a))) rt_trap("array range out of bounds"); } while (0)
 
-#define RT_I31(x) ((R)(((u64)(x) & 0x7FFFFFFFu) << 1) | 1)
-#define RT_I31_S(v) ((u32)((i32)(u32)(v) >> 1))
-#define RT_I31_U(v) ((u32)(v) >> 1)
+#define RT_I31(x) ((R)(((u64)(x) & 0x7FFFFFFFu) << 2) | 2)
+#define RT_I31_S(v) ((u32)((i32)(u32)((v) >> 1) >> 1))
+#define RT_I31_U(v) ((u32)((v) >> 2))
 
 R rt_alloc(u32 tid, u64 size);           /* zeroed */
 R rt_alloc_array(u32 tid, u32 n, u32 esize);
@@ -141,29 +150,53 @@ R rt_alloc_array(u32 tid, u32 n, u32 esize);
  * (struct.new, array.new, array.new_fixed): its cell is not zeroed. */
 #define RT_MAX_SMALL 32768
 extern char *rt_bump[], *rt_bump_end[];
-extern i64 rt_alloc_left;
 extern u8 rt_cls_of[];
 extern const u32 rt_cls_size[];
 R rt_alloc_slow(u32 tid, u64 size);
 static inline R rt_alloc_nz(u32 tid, u64 size) {
-  if (RT_UNLIKELY(rt_parallel)) return rt_alloc_slow(tid, size);
+  if (RT_WORKERS_ENABLED && RT_UNLIKELY(rt_parallel)) return rt_alloc_slow(tid, size);
   if (RT_LIKELY(size <= RT_MAX_SMALL)) {
-    u32 c = rt_cls_of[(size + 7) >> 3];
-    i64 cs = rt_cls_size[c];
+    /* Small structs have a constant size at the call site. The first
+     * fifteen classes are 16, 24, ..., 128 bytes. */
+    u32 c;
+    u32 cs;
+    if (__builtin_constant_p(size) && size <= 128) {
+      cs = size < 16 ? 16 : (size + 7) & ~(u64)7;
+      c = (u32)(cs - 16) / 8;
+    } else {
+      c = rt_cls_of[(size + 7) >> 3];
+      cs = rt_cls_size[c];
+    }
     char *p = rt_bump[c];
-    if (RT_LIKELY(rt_alloc_left >= cs && p < rt_bump_end[c])) {
+    if (RT_LIKELY(p < rt_bump_end[c])) {
       rt_bump[c] = p + cs;
-      rt_alloc_left -= cs;
       *(u32 *)p = tid;
       return (R)p;
     }
   }
   return rt_alloc_slow(tid, size);
 }
+/* Heap references are aligned. A 10 tag holds an i31. The entire odd
+ * half of the word space holds signed 63-bit immutable Lisp integers. */
+#define RT_WIDE_P(v) ((v) & 1)
+#define RT_IS_I31(v) (((v) & 3) == 2)
+
+static inline R rt_wide_integer(u32 tid, u64 x) {
+  if (x + (UINT64_C(1) << 62) < (UINT64_C(1) << 63))
+    return (x << 1) | 1;
+  R p = rt_alloc_nz(tid, 16);
+  RT_FLD(u64, p, 8) = x;
+  return p;
+}
+static inline u64 rt_wide_value(R v) {
+  return RT_WIDE_P(v) ? (u64)((i64)v >> 1) : RT_FLD(u64, v, 8);
+}
+
 /* The write barrier: a reference stored into an old object O (one marked
  * by the last collection) marks the card of the place P (native/rt/gc.c:
  * an old object's references to young ones). */
-extern u8 *rt_cards;
+extern u8 *rt_cards, *rt_mature;
+#define RT_MATURE_P(o) (rt_mature[((o) - rt_heap_base) >> 16])
 extern u64 rt_ncards;
 extern R rt_heap_base;
 extern u64 *rt_markbits;
@@ -174,18 +207,27 @@ static inline int rt_old_p(R o) {
 }
 /* (V: the reference stored; an i31 or null needs no card) */
 static inline void rt_wb(R o, const void *p, R v) {
-  if (v && !(v & 1) && RT_UNLIKELY(rt_old_p(o))) __atomic_store_n(&rt_cards[((R)p - rt_heap_base) >> 9], 1, __ATOMIC_RELAXED);
+  if (RT_HEAP_REF(v) && RT_UNLIKELY(rt_old_p(o))) {
+    /* Function references outside the heap and already marked objects
+     * will never need to be discovered by a minor collection. */
+    if (((v - rt_heap_base) >> 9) < rt_ncards) {
+      u8 flags = RT_MATURE_P(o) ? 3 : 1;
+      if (!rt_old_p(v) || (flags == 3 && !RT_MATURE_P(v)))
+        __atomic_store_n(&rt_cards[((R)p - rt_heap_base) >> 9], flags, __ATOMIC_RELAXED);
+    }
+  }
 }
 static inline void rt_wb_range(R o, const void *p, u64 n) {
   if (!n || !rt_old_p(o)) return;
   u64 c0 = ((R)p - rt_heap_base) >> 9, c1 = ((R)p + n - 1 - rt_heap_base) >> 9;
-  for (; c0 <= c1; c0++) __atomic_store_n(&rt_cards[c0], 1, __ATOMIC_RELAXED);
+  u8 flags = RT_MATURE_P(o) ? 3 : 1;
+  for (; c0 <= c1; c0++) __atomic_store_n(&rt_cards[c0], flags, __ATOMIC_RELAXED);
 }
 /* (GLOBAL: the value field of the symbol SYM) */
 #define RT_BSTACK() RT_FLD(R, rt_local_roots[0], 16)
 R rt_special_get_slow(R sym, R *global, R *p);
 static inline __attribute__((always_inline)) R rt_special_get(R sym, R *global) {
-  if (RT_LIKELY(!rt_deep)) return *global;
+  if (!RT_WORKERS_ENABLED || RT_LIKELY(!rt_deep)) return *global;
   R *p = rt_bslot[RT_BOUND_BUCKET(sym)];
   if (RT_LIKELY(p == 0)) return *global;
   if (RT_LIKELY(p[-1] == sym)) return *p;
@@ -197,7 +239,7 @@ static inline __attribute__((always_inline)) void rt_bind(R sym, R value) {
   R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
   u32 n = RT_FLD(u32, dyn, 8);
   /* (no write barrier for the entries: the collector scans them, rt_scan_threads) */
-  if (RT_LIKELY(!rt_deep)) {
+  if (!RT_WORKERS_ENABLED || RT_LIKELY(!rt_deep)) {
     if (RT_UNLIKELY(n == RT_ALEN(stack))) stack = rt_bind_room(dyn, n);
     R *e = &RT_AELT(R, stack, n), *field = &RT_FLD(R, sym, RT_SYM_VALUE);
     e[0] = sym;
@@ -219,7 +261,7 @@ static inline __attribute__((always_inline)) void rt_unbind(u32 depth) {
   R dyn = rt_local_roots[0], stack = RT_FLD(R, dyn, 16);
   u32 top = RT_FLD(u32, dyn, 8);
   if (RT_UNLIKELY(depth > top || depth % 2)) rt_trap("invalid binding depth");
-  if (RT_LIKELY(!rt_deep)) {
+  if (!RT_WORKERS_ENABLED || RT_LIKELY(!rt_deep)) {
     for (u32 i = top; i > depth; ) {
       i -= 2;
       R *e = &RT_AELT(R, stack, i), *field = &RT_FLD(R, e[0], RT_SYM_VALUE);
@@ -241,7 +283,7 @@ static inline __attribute__((always_inline)) void rt_unbind(u32 depth) {
 }
 void rt_special_set_slow(R sym, R *global, R value);
 static inline __attribute__((always_inline)) void rt_special_set(R sym, R *global, R value) {
-  if (RT_UNLIKELY(rt_deep && rt_bslot[RT_BOUND_BUCKET(sym)] != 0)) { rt_special_set_slow(sym, global, value); return; }
+  if (RT_WORKERS_ENABLED && RT_UNLIKELY(rt_deep && rt_bslot[RT_BOUND_BUCKET(sym)] != 0)) { rt_special_set_slow(sym, global, value); return; }
   *global = value;
   rt_wb(sym, global, value);
 }

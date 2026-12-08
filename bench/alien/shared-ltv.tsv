@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	std	33.842668	34.04	3204372	3.36	29.80
+1	shared-ltv	std	29.689905	29.92	3199100	2.76	26.16
+2	shared-ltv	std	26.920409	27.04	3204440	2.48	23.89
+2	integrated-plain-single	std	27.500752	27.67	3207072	2.71	24.27
+3	integrated-plain-single	std	21.345577	21.45	3206208	1.88	18.96
+3	shared-ltv	std	24.026127	24.15	3209036	2.00	21.53
+4	shared-ltv	std	23.211608	23.32	3201884	2.07	20.58
+4	integrated-plain-single	std	22.666044	22.79	3193772	3.02	19.10
+5	integrated-plain-single	std	18.604141	18.65	3201156	2.02	16.04
+5	shared-ltv	std	22.912173	23.01	3211304	2.51	19.67

@@ -1,0 +1,64 @@
+import 23122
+    7615  32.9% FAST-LINES#10349
+    5381  23.3% trace
+    3623  15.7% mpush
+     809   3.5% MK-NAME-WITH-HASH#9118
+     659   2.9% rt_alloc_slow
+     534   2.3% reserve_run
+     523   2.3% outside main executable
+     450   1.9% drain
+     323   1.4% MK-CONST#9474
+     262   1.1% :NUM-EQ
+     236   1.0% inl31
+     221   1.0% :WIDE-INT
+     149   0.6% inl5
+     135   0.6% inl3
+     126   0.5% inl16
+     121   0.5% :ASH-FX
+     121   0.5% MK-NAME-WITH-HASH#9118_raw,t,t,int64
+     105   0.5% alloc_cell
+     103   0.4% :NEGATE
+     102   0.4% REVERSE-LIST#435
+     101   0.4% :BIGNUM-LOW-I64
+      94   0.4% %SIGNED-SLOT-VALUE#1573
+      92   0.4% KEY-INDEX#10155_t,int64,t
+      86   0.4% rt_alloc_nz
+      86   0.4% :INTEGER-LENGTH
+      85   0.4% JP-NUMBER#10183
+      65   0.3% JP-KEY-INDEX#10174
+      58   0.3% rt_old_p
+snapshot 5719
+    3486  61.0% trace
+    2021  35.3% mpush
+     198   3.5% drain
+       8   0.1% collect_
+       6   0.1% outside main executable
+check 189549
+   28455  15.0% MK-APP#10841
+   28010  14.8% EVAL-OPEN-APP#10903
+   20018  10.6% INFER-APP-LONG-SPINE#11101
+    7938   4.2% outside main executable
+    6542   3.5% trace
+    5428   2.9% APPLY-LAM-ARGS#10914_raw,t,t,t,fixnum
+    5123   2.7% INST-PI-UNCACHED#11051
+    4100   2.2% MK-FRAME-HASHED#10845
+    4029   2.1% KONST#10824
+    3471   1.8% mpush
+    3329   1.8% INFER-OPEN-APP-MISS#11104
+    2898   1.5% ARGS-EQ#11011
+    2856   1.5% INFER-OPEN-APP#11080
+    2426   1.3% LAZY-DELTA#11026
+    2236   1.2% INFER#11082
+    2213   1.2% APPLY-LAM-ARGS#10914_raw,t,t,t,int64
+    2135   1.1% TRIM-MASK#10879
+    1943   1.0% MK-LAZY#10831
+    1918   1.0% CHECKED-ARGUMENT#11089_raw,t,t,t,t,t,int64,int64
+    1898   1.0% INFER-SLOW#11118_raw,t,t,t,t,t,int64
+    1677   0.9% SUBST-LEVEL#10852
+    1647   0.9% rt_wb
+    1592   0.8% SUBST-LEVELS#10853
+    1546   0.8% EV-MISS#10907
+    1462   0.8% CONV-LOCAL#10986
+    1401   0.7% ENV-RUN-NODE#10639_raw,t,int64
+    1392   0.7% MK-LAM#10828
+    1243   0.7% collect_

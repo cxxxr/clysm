@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	combined63	init	10.387596	10.43	2812744	1.54	8.51
+1	combined63-owner-barrier	init	10.662255	10.77	2844504	1.56	8.75
+2	combined63-owner-barrier	init	10.712415	10.76	2902544	1.54	8.86
+2	combined63	init	14.961938	15.07	2812504	1.66	12.98
+3	combined63	init	10.858237	10.90	2881460	1.58	8.94
+3	combined63-owner-barrier	init	13.935925	14.02	2843612	1.54	12.08
+4	combined63-owner-barrier	init	14.272184	14.37	2821660	1.71	12.19
+4	combined63	init	12.524183	12.61	2876724	1.68	10.48
+1	combined63	std	26.100371	26.22	3260504	2.62	22.87
+1	combined63-owner-barrier	std	25.301016	25.41	3257516	3.01	21.64
+2	combined63-owner-barrier	std	20.930715	21.01	3277292	2.55	17.81
+2	combined63	std	22.684450	22.79	3252668	2.62	19.46
+3	combined63	std	21.281791	21.36	3258304	2.55	18.09
+3	combined63-owner-barrier	std	23.218659	23.35	3270100	2.52	20.13
+4	combined63-owner-barrier	std	24.265405	24.36	3263844	2.55	21.14
+4	combined63	std	20.744622	20.82	3351052	2.61	17.55

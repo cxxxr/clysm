@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-packed	init	9.305193	9.42	2787892	1.17	7.86
+1	reloc-llvm	init	9.790003	9.92	2789892	0.94	8.55
+2	reloc-llvm	init	10.034298	10.08	2724276	0.93	8.81
+2	word-packed	init	9.050843	9.09	2788588	0.93	7.86
+3	word-packed	init	8.987585	9.03	2790036	0.93	7.79
+3	reloc-llvm	init	9.694991	9.74	2724332	0.93	8.46
+4	reloc-llvm	init	9.724025	9.77	2779156	0.93	8.51
+4	word-packed	init	8.937644	8.98	2789264	0.92	7.75
+1	word-packed	std	16.148958	16.19	3236296	1.84	13.87
+1	reloc-llvm	std	17.381811	17.43	3235172	1.48	15.42
+2	reloc-llvm	std	16.890410	16.93	3227072	1.49	14.92
+2	word-packed	std	15.797274	15.84	3232824	1.49	13.87
+3	word-packed	std	15.730540	15.77	3251392	1.48	13.81
+3	reloc-llvm	std	17.272058	17.32	3233600	1.48	15.31
+4	reloc-llvm	std	16.889912	16.93	3241416	1.49	14.92
+4	word-packed	std	16.236310	16.28	3235056	1.49	14.30

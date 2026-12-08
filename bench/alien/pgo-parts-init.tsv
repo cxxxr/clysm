@@ -1,0 +1,7 @@
+round	build	process_wall_s	peak_rss_kib	import_s	check_s
+1	hints	10.90	2968992	1.87	8.66
+1	use	10.22	2964000	1.79	8.07
+2	use	10.26	2968696	1.80	8.11
+2	hints	10.76	2964324	1.80	8.60
+3	hints	10.82	2968996	1.82	8.64
+3	use	10.27	2968688	1.79	8.13

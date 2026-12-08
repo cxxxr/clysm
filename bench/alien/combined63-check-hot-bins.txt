@@ -1,0 +1,33 @@
+w2888: 28455 samples
+  17715 0x1da4d0  lea    (%r9,%r10,8),%rax | mov    (%rax),%r13 | cmp    $0x2,%r13 | je     1da770 <w2888+0x6d0>
+  2660 0x1da4f0  jne    1dd615 <w2888+0x3575> | cmpl   $0x79,0x0(%r13) | jne    1dd615 <w2888+0x3575>
+  1012 0x1da520  jne    1de207 <w2888+0x4167> | cmpl   $0x8c,(%r10) | jne    1de207 <w2888+0x4167>
+   767 0x1db250  lea    (%r15,%r10,8),%rax | mov    (%rax),%rdi | mov    %rdi,0x10(%rsp)
+   399 0x1da2f0  mov    0x0(%r13),%eax | sub    $0x6d,%eax | cmp    $0x16,%eax | ja     1de21b <w2888+0x417b>
+   334 0x1dad40  jne    1de79e <w2888+0x46fe> | mov    0x31f1052(%rip),%eax        # 33cbda0 <rt_stopping> | test   %eax,%eax
+   331 0x1da890  cmpl   $0x8c,(%r11) | jne    1dda6d <w2888+0x39cd>
+   330 0x1da500  mov    0x10(%rsp),%rax | cmp    0x48(%r13),%rax | jne    1da6b0 <w2888+0x610>
+   241 0x1da300  add    0x20(%r13),%r15 | lea    0x20000000(%rbp),%eax | imul   %r9,%r15 | cmp    $0x3fffffff,%eax
+   226 0x1da2d0  jae    1dddb3 <w2888+0x3d13> | mov    %ebp,%eax | mov    0x8(%r14,%rax,8),%r13 | test   %r13,%r13
+w3207: 28010 samples
+  5559 0x217ea0  lea    0x1(%r13),%r10d | mov    %r10,%r8 | cmp    (%rdx,%r10,8),%rsi | jne    219f08 <w3207+0x2d88>
+  2968 0x219370  lea    0x1(%rax),%ecx | cmp    %r14,(%rdi,%rcx,8) | je     2195c0 <w3207+0x2440> | mov    0x315f98c(%rip),%rax        # 3378d10 <rt_gr+0x2fd70>
+  1900 0x217b40  test   $0x3,%bl | jne    21ca2c <w3207+0x58ac> | cmpl   $0x7d,(%rbx) | jne    21ca2c <w3207+0x58ac>
+  1747 0x2172b0  mov    %rsi,0x28(%rsp) | cmp    %rcx,(%rdi,%rsi,1) | jne    2175b3 <w3207+0x433>
+  1326 0x217f10  sub    $0x6d,%eax | cmp    $0x16,%eax | ja     21b8bd <w3207+0x473d> | mov    0x8(%rbp),%rdi
+  1249 0x217d00  jne    21c8a0 <w3207+0x5720> | mov    (%rdi),%ecx | lea    -0x6d(%rcx),%eax | cmp    $0x16,%eax | ja     21c8a0 <w3207+0x5720>
+  1162 0x217b60  test   $0x3,%r14b | jne    21ca78 <w3207+0x58f8> | mov    (%r14),%edx | lea    -0x6d(%rdx),%eax
+   511 0x217300  mov    (%r8),%eax | sub    $0x84,%eax | cmp    $0x3,%eax | ja     21d46a <w3207+0x62ea>
+   296 0x217b50  mov    0x38(%rbx),%r14 | test   %r14,%r14 | je     21ca75 <w3207+0x58f5>
+   281 0x218600  cmp    %r14,(%rdi,%rsi,8) | jne    218639 <w3207+0x14b9> | cmp    %edx,%esi | jae    21ae3d <w3207+0x3cbd> | lea    0x2(%rax),%esi
+w5159: 20018 samples
+  4133 0x1b1160  jne    1b5c7e <w5159+0x4cfe> | mov    0x4(%rbx),%edx | mov    0x38(%r14),%r12 | cmp    %rdx,%rbp
+  3927 0x1b2180  cmp    (%rdi,%rsi,8),%r13 | je     1b2376 <w5159+0x13f6> | mov    %ecx,%ecx | mov    0x31c69dc(%rip),%rdi        # 3378b70 <rt_gr+0x2fbd0>
+  1356 0x1b1620  mov    (%r12),%eax | sub    $0x6d,%eax | cmp    $0x16,%eax | ja     1b649f <w5159+0x551f>
+  1194 0x1b2040  je     1b2746 <w5159+0x17c6> | mov    0x319b9b1(%rip),%rdx        # 334da00 <rt_gr+0x4a60> | xchg   %r14,%r15
+  1074 0x1b1310  mov    (%r15),%eax | sub    $0x6d,%eax | cmp    $0x16,%eax | ja     1b7b1c <w5159+0x6b9c>
+  1004 0x1b2270  mov    (%r15),%eax | sub    $0x6d,%eax | cmp    $0x16,%eax | ja     1b2949 <w5159+0x19c9>
+   970 0x1b2620  jae    1b5c06 <w5159+0x4c86> | lea    0x1(%rax),%r8d | cmp    (%rdi,%r8,8),%r15 | je     1b2d6f <w5159+0x1def>
+   715 0x1b1200  jne    1be5ef <w5159+0xd66f> | mov    (%r14),%eax | sub    $0x6d,%eax | cmp    $0x16,%eax
+   652 0x1b1600  sub    $0x6d,%eax | cmp    $0x16,%eax | ja     1b1e2c <w5159+0xeac> | test   %r12,%r12
+   330 0x1b1420  jne    1b7b1c <w5159+0x6b9c> | mov    0x20(%r15),%rax | and    $0x1e,%eax | cmp    $0x2,%rax

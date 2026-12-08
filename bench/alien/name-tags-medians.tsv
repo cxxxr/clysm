@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+mathlib	integrated-plain-single	43.131018999999995	9680518.0	37.155	0.0
+mathlib	name-tags	45.43288	9699466.0	39.39	0.005

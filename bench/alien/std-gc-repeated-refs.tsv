@@ -1,0 +1,3 @@
+interval	array_slots	array_heap_candidates	array_adjacent_repeats	struct_slots	struct_heap_candidates	struct_adjacent_repeats
+startup_and_import	69082392	69012906	50829021	72819519	60686782	2384940
+snapshot	4853803	4844369	3658160	58495970	48820869	2036250

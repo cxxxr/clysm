@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	mathlib	46.448763	46.98	9672712	40.70	0.00
+1	trace-runs	mathlib	45.948425	46.39	9680656	39.86	0.01
+2	trace-runs	mathlib	41.084327	41.40	9683576	35.09	0.00
+2	integrated-plain-single	mathlib	38.439007	38.77	9674472	32.50	0.00
+3	integrated-plain-single	mathlib	39.437869	39.72	9674564	33.35	0.00
+3	trace-runs	mathlib	43.074692	43.54	9680720	36.65	0.02
+4	trace-runs	mathlib	44.465747	44.78	9682632	38.20	0.00
+4	integrated-plain-single	mathlib	44.302566	44.61	9674720	38.08	0.00
+5	integrated-plain-single	mathlib	49.991508	50.40	9675004	43.76	0.00
+5	trace-runs	mathlib	44.656369	45.03	9682544	38.42	0.01

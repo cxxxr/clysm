@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	std	25.403469	25.59	3197588	3.71	21.16
+1	slot-args	std	24.726900	24.88	3201248	1.73	22.44
+2	slot-args	std	21.737066	21.84	3208384	2.68	18.52
+2	integrated-plain-single	std	28.100989	28.22	3183208	2.31	25.26
+3	integrated-plain-single	std	23.098266	23.22	3197536	1.88	20.67
+3	slot-args	std	25.711336	25.90	3198496	1.93	23.22
+4	slot-args	std	27.699838	27.84	3190340	2.07	25.06
+4	integrated-plain-single	std	26.018998	26.17	3194132	2.74	22.69
+5	integrated-plain-single	std	29.047956	29.17	3196076	2.69	25.80
+5	slot-args	std	24.990073	25.11	3195876	1.86	22.56

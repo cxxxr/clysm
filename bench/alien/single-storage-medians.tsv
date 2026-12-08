@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+std	specialized-stack-plain	21.013682	3207188.0	2.21	18.16
+std	single-storage	22.043606	3210544.0	1.55	20.17

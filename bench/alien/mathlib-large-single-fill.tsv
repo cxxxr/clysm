@@ -1,0 +1,17 @@
+build	revision	phase	event	value	running_ns	running_percent	checker_import_s	checker_check_s
+discard-fill-pgo	5d9eae4	import	task-clock	23063.76	23063761269	100.00	23.06	173.80
+discard-fill-pgo	5d9eae4	import	minor-faults	579530	23063761269	100.00	23.06	173.80
+discard-fill-pgo	5d9eae4	import	major-faults	5	23063761269	100.00	23.06	173.80
+discard-fill-pgo	5d9eae4	import	instructions:u	152400809561	23063761269	100.00	23.06	173.80
+discard-fill-pgo	5d9eae4	after-import	task-clock	178951.19	178951191273	100.00	23.06	173.80
+discard-fill-pgo	5d9eae4	after-import	minor-faults	304061	178951191273	100.00	23.06	173.80
+discard-fill-pgo	5d9eae4	after-import	major-faults	25	178951191273	100.00	23.06	173.80
+discard-fill-pgo	5d9eae4	after-import	instructions:u	1043093075336	178951191273	100.00	23.06	173.80
+lazy-discard-pgo	3033812	import	task-clock	25411.78	25411780716	100.00	27.73	184.35
+lazy-discard-pgo	3033812	import	minor-faults	519217	25411780716	100.00	27.73	184.35
+lazy-discard-pgo	3033812	import	major-faults	161	25411780716	100.00	27.73	184.35
+lazy-discard-pgo	3033812	import	instructions:u	152441604794	25411780716	100.00	27.73	184.35
+lazy-discard-pgo	3033812	after-import	task-clock	189030.28	189030279823	100.00	27.73	184.35
+lazy-discard-pgo	3033812	after-import	minor-faults	461938	189030279823	100.00	27.73	184.35
+lazy-discard-pgo	3033812	after-import	major-faults	62	189030279823	100.00	27.73	184.35
+lazy-discard-pgo	3033812	after-import	instructions:u	1043799422414	189030279823	100.00	27.73	184.35

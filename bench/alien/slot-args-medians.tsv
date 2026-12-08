@@ -1,0 +1,3 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+std	integrated-plain-single	26.018998	3196076.0	2.69	22.69
+std	slot-args	24.990073	3198496.0	1.93	22.56

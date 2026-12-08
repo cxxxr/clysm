@@ -1,0 +1,11 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-plain-single	std	16.123854	16.25	3206776	1.60	14.04
+1	integrated-parent	std	16.360410	16.41	3204096	1.54	14.36
+2	integrated-parent	std	16.892161	16.94	3211292	1.61	14.79
+2	integrated-plain-single	std	20.128416	20.22	3211308	1.66	17.95
+3	integrated-plain-single	std	18.097554	18.18	3213292	1.75	15.87
+3	integrated-parent	std	23.431886	23.55	3209920	2.64	20.25
+4	integrated-parent	std	20.275243	20.38	3247300	1.69	18.08
+4	integrated-plain-single	std	22.307620	22.42	3202556	1.73	20.05
+5	integrated-plain-single	std	21.786122	21.88	3206408	1.70	19.56
+5	integrated-parent	std	21.215905	21.31	3220580	1.63	19.08

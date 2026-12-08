@@ -1,0 +1,7 @@
+round	build	process_wall_s	peak_rss_kib	import_s	check_s
+1	word-flow	11.07	2964896	1.94	8.77
+1	word-box	10.87	2958356	1.77	8.74
+2	word-box	10.92	2966652	1.76	8.75
+2	word-flow	10.95	2966884	1.88	8.71
+3	word-flow	10.97	2973448	1.88	8.73
+3	word-box	11.07	2871572	1.77	8.95

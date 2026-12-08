@@ -1,0 +1,17 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	canonical-control	init	13.718349	13.85	2715900	1.22	12.17
+1	canonical-bolt	init	17.736067	17.88	2771460	1.26	16.14
+2	canonical-bolt	init	19.057195	19.22	2764588	2.32	16.41
+2	canonical-control	init	18.236263	18.35	2714840	2.05	15.85
+3	canonical-control	init	21.320071	21.47	2716128	1.82	19.14
+3	canonical-bolt	init	18.888669	19.01	2701364	2.80	15.76
+4	canonical-bolt	init	20.086473	20.22	2751772	1.51	18.25
+4	canonical-control	init	21.449327	21.64	2714472	1.10	20.02
+1	canonical-control	std	32.253438	32.59	3226048	4.97	26.71
+1	canonical-bolt	std	34.533333	34.81	3197552	4.62	29.37
+2	canonical-bolt	std	35.732436	35.92	3211612	4.15	31.04
+2	canonical-control	std	28.458248	28.79	3203736	3.60	24.29
+3	canonical-control	std	32.964704	33.18	3214368	4.39	28.02
+3	canonical-bolt	std	35.143125	35.32	3201284	4.15	30.44
+4	canonical-bolt	std	29.068804	29.25	3210076	4.15	24.35
+4	canonical-control	std	28.690712	28.87	3202812	3.81	24.34

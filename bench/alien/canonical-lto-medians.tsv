@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+init	canonical-control	9.625236000000001	2779706.0	0.99	8.35
+init	canonical-lto	9.5158325	2751290.0	0.985	8.254999999999999
+std	canonical-control	17.0335675	3222510.0	1.625	14.875
+std	canonical-lto	17.0832015	3232670.0	1.625	14.985

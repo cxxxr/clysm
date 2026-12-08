@@ -1,0 +1,13 @@
+round	build	input	input_open_to_summary_s	process_wall_s	peak_rss_kib	import_s	check_s
+1	integrated-single-pgo	mathlib	47.850781	48.53	9667152	41.58	0.00
+1	integrated-nursery-2048	mathlib	46.120217	46.70	9950900	39.79	0.00
+1	integrated-nursery-4096	mathlib	44.723054	45.33	9765844	38.42	0.00
+2	integrated-nursery-4096	mathlib	52.496804	53.06	9766316	46.29	0.00
+2	integrated-nursery-2048	mathlib	47.445173	48.02	9935424	41.17	0.00
+2	integrated-single-pgo	mathlib	57.070173	57.62	9667288	51.08	0.00
+3	integrated-nursery-2048	mathlib	42.423990	42.84	9949264	35.40	0.00
+3	integrated-single-pgo	mathlib	51.224586	51.58	9668196	45.39	0.01
+3	integrated-nursery-4096	mathlib	45.381305	45.69	9765116	39.16	0.00
+4	integrated-nursery-4096	mathlib	39.901081	40.18	9764896	34.00	0.00
+4	integrated-single-pgo	mathlib	43.507967	43.83	9667756	37.42	0.00
+4	integrated-nursery-2048	mathlib	33.356805	33.65	9947584	27.34	0.00

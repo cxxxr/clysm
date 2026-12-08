@@ -1,0 +1,46 @@
+--- a/src/nbe/value.lisp
++++ b/src/nbe/value.lisp
+@@ -1142,13 +1142,34 @@
+ 
+ ;;; Applications: F applied to ARGS[START, END).  If F is a VAPP, its head,
+ ;;; arguments and raw hash accumulator are reused as the prefix.
++#+clysm-native
++(declaim (inline same-vector-slice-p))
++#+clysm-native
++(defun same-vector-slice-p (a ai b bi n)
++  "Compare N references in order, preserving indexed failure on a short vector."
++  (declare (simple-vector a b) (fixnum ai bi n))
++  (cond ((<= n 0) t)
++        ((and (<= 0 ai) (<= 0 bi)
++              (<= n (- (length a) ai)) (<= n (- (length b) bi)))
++         (not (zerop
++               (sys::%c-op "memory-equal" "i(ppL)"
++                           (sb-sys:sap+ (sb-sys:vector-sap a) (* sb-vm:n-word-bytes ai))
++                           (sb-sys:sap+ (sb-sys:vector-sap b) (* sb-vm:n-word-bytes bi))
++                           (* sb-vm:n-word-bytes n)))))
++        (t (loop for k of-type fixnum below n
++                 always (eq (svref a (+ ai k)) (svref b (+ bi k)))))))
++
+ (declaim (inline same-app-arguments-p store-vtab-value make-spined-app))
+ (defun same-app-arguments-p (v prefix args start size)
+   "Compare a candidate's old prefix and new argument slice after its head matched."
+   (declare (type vapp v) (simple-vector prefix args) (type (and fixnum unsigned-byte) start size))
+   (let ((stored (vapp-args v)) (old (length prefix)))
+     (and (= (length stored) size)
++         #+clysm-native (same-vector-slice-p stored 0 prefix 0 old)
++         #-clysm-native
+          (loop for i of-type (and fixnum unsigned-byte) below old always (eq (svref stored i) (svref prefix i)))
++         #+clysm-native (same-vector-slice-p stored old args start (- size old))
++         #-clysm-native
+          (loop for i of-type (and fixnum unsigned-byte) from old below size
+                for j of-type (and fixnum unsigned-byte) from start
+                always (eq (svref stored i) (svref args j))))))
+@@ -1269,6 +1290,8 @@
+   (declare (type eframe frame) (simple-vector buf) (fixnum count))
+   (let ((values (eframe-vals frame)))
+     (and (= (length values) count)
++         #+clysm-native (same-vector-slice-p values 0 buf 0 count)
++         #-clysm-native
+          (loop for i of-type fixnum below count always (eq (svref values i) (svref buf i))))))
+ 
+ (defun probe-frame (vec mask hash buf count)

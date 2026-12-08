@@ -1,0 +1,7 @@
+input	checker	median_process_wall_s	median_peak_rss_kib	median_input_open_to_summary_s
+init	sbcl	5.33	2622152	5.296896728
+init	clysm	9.12	2770796	9.084540822
+std	sbcl	8.81	2939564	8.770001272
+std	clysm	14.7	3194272	14.662948757
+mathlib	sbcl	111.3	11233356	111.112295462
+mathlib	clysm	231.62	11339264	231.508022292

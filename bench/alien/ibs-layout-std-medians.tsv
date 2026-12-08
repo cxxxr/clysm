@@ -1,0 +1,5 @@
+input	build	median_input_open_to_summary_s	median_peak_rss_kib	median_import_s	median_check_s
+std	integrated-plain-single	27.164134	3203902.0	3.02	22.985
+std	struct-prefetch	28.172777500000002	3194862.0	2.965	23.75
+std	app-keys	23.7023015	3242616.0	2.05	21.12
+std	shared-ltv	23.347345	3204870.0	2.065	20.755000000000003
