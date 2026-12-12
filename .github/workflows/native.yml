@@ -56,8 +56,14 @@ jobs:
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
           echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - name: Hello
+        # (bash -eo pipefail: a failed build is not hidden by tee)
+        shell: bash
         run: |
-          sbcl --script tools/build.lisp --native --shake build/hello.wasm tests/hello.lisp
+          mkdir -p build
+          sbcl --script tools/build.lisp --native --shake build/hello.wasm tests/hello.lisp 2>&1 | tee build/hello.log
+          # (a shaken native program starts from the runtime's heap made when
+          # compiling, src/preinit.lisp: not from its toplevel forms)
+          if grep -q "the runtime's state could not be made" build/hello.log; then exit 1; fi
           native/build.sh build/hello.wasm build/hello
           build/hello
       - name: Run
