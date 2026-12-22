@@ -179,6 +179,21 @@ A program reads the environment and ends with `sys:getenv` and `sys:exit`
 and `*error-output*` (unless ABORT) and ends the program with the status
 CODE.  `tests/native/env-exit.lisp` tries them.
 
+A native program that has work to finish before it ends (a server that is
+told to stop) catches the signals with `sys:catch-signals` and waits for
+them in a thread with `sys:wait-signal`; the other threads run meanwhile:
+
+```lisp
+(sys:catch-signals 15 2)        ; SIGTERM, SIGINT
+(sys:wait-signal)               ; => 15
+(sys:wait-signal :timeout 1)    ; => NIL when none came in a second
+```
+
+The handler only writes the signal's number into a pipe
+(`native/rt/process.c`), so no Lisp runs in it.  `sys:catch-signals` returns
+the pipe's descriptor, for a program that waits with `poll` itself.
+`tests/native/signals.lisp` tries them.
+
 `sys::track-instances` holds the tracked instances in a table of their
 class (JavaScript's version has weak references), so tracking keeps them
 alive; it is meant for development.

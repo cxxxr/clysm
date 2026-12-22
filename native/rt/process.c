@@ -122,6 +122,51 @@ int32_t clysm_open_for(const char *path, int32_t how) {
 
 void clysm_ignore_sigpipe(void) { signal(SIGPIPE, SIG_IGN); }
 
+/* The signals a program catches (SYS:CATCH-SIGNALS): the handler, which may
+ * run in any thread at any point, only writes the signal's number into a
+ * pipe, and Lisp reads it there.  When the pipe is full the octet is lost,
+ * with enough of them in it to wake the reader. */
+static int signal_pipe[2] = { -1, -1 };
+
+static void on_caught_signal(int number) {
+  int saved = errno;
+  unsigned char octet = (unsigned char)number;
+  ssize_t w = write(signal_pipe[1], &octet, 1);
+  (void)w;
+  errno = saved;
+}
+
+/* catches the signal NUMBER: the descriptor to read, or -1 */
+int32_t clysm_catch_signal(int32_t number) {
+  if (signal_pipe[0] < 0) {
+    int fds[2];
+    if (pipe(fds) != 0) return -1;
+    for (int i = 0; i < 2; i++)
+      if (fcntl(fds[i], F_SETFD, FD_CLOEXEC) < 0 || fcntl(fds[i], F_SETFL, O_NONBLOCK) < 0) {
+        int failed = errno;
+        close(fds[0]); close(fds[1]);
+        errno = failed;
+        return -1;
+      }
+    signal_pipe[0] = fds[0];
+    signal_pipe[1] = fds[1];
+  }
+  struct sigaction sa;
+  memset(&sa, 0, sizeof sa);
+  sa.sa_handler = on_caught_signal;
+  sa.sa_flags = SA_RESTART;
+  sigemptyset(&sa.sa_mask);
+  return sigaction(number, &sa, NULL) == 0 ? signal_pipe[0] : -1;
+}
+
+/* the next signal that came, or 0 */
+int32_t clysm_take_signal(void) {
+  unsigned char octet;
+  ssize_t r;
+  while ((r = read(signal_pipe[0], &octet, 1)) < 0 && errno == EINTR) {}
+  return r == 1 ? octet : 0;
+}
+
 /* what a thread waits for (runtime/native.lisp): a file descriptor FD >= 0
  * to read, or -1-FD to write */
 static void wait_code(int32_t code, struct pollfd *p) {

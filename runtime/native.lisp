@@ -35,6 +35,9 @@ registered, in the image that builds a native program); ADDRESS."
 ;;; image: natively they call the C library, on Node.js its process).
 (export '(getenv exit) (find-package "SYSTEM"))
 
+;;; The signals of the system, for native programs (docs/NATIVE.md).
+(export '(catch-signals wait-signal) (find-package "SYSTEM"))
+
 (defun getenv (name)
   "The value of the environment variable NAME (a string), or NIL if it is not set."
   (%getenv name))
@@ -776,6 +779,30 @@ else BLOCK: wait (poll), or return true at once."
               ((not block) (return t))
               (t (let ((v (%c-int32-array (list code))))
                    (%c-call "clysm_poll_fds" "v(pii)" (%c-data v) 1 (if left (max 0 left) -1)))))))))
+
+(defvar *signal-fd* nil
+  "NIL, or the descriptor that has an octet for each caught signal that came.")
+
+(defun catch-signals (&rest numbers)
+  "Catch the signals NUMBERS (15: SIGTERM, 2: SIGINT) from now on: they no
+longer end the program, and WAIT-SIGNAL returns them.  Returns the file
+descriptor that can be read when one came, for a program that waits with
+poll itself.  The programs it starts have the signals as the system does."
+  (dolist (number numbers)
+    (let ((fd (%c-call "clysm_catch_signal" "i(i)" number)))
+      (when (< fd 0)
+        (error "cannot catch the signal ~D (error ~D)" number (%c-call "clysm_errno" "i()")))
+      (setq *signal-fd* fd)))
+  *signal-fd*)
+
+(defun wait-signal (&key timeout)
+  "Wait, letting the other threads run, until a signal of CATCH-SIGNALS
+comes, at most TIMEOUT seconds (NIL: no limit); its number, or NIL if the
+time was over.  One thread waits at a time."
+  (unless *signal-fd* (error "no signal is caught (~S)" 'catch-signals))
+  (when (%native-wait-fd *signal-fd* timeout t)
+    (let ((number (%c-call "clysm_take_signal" "i()")))
+      (and (> number 0) number))))
 
 (defun %fd-wait-input ()
   "With threads, wait for input from the terminal letting the others run."
