@@ -27,5 +27,15 @@ for f in ${@:-tests/native/*.lisp}; do
     fail=$((fail + 1)); failed="$failed $name"
   fi
 done
+# the stack is only reserved: a program starts on a machine with less memory
+# than its stack (CLYSM_STACK_MB)
+if [ -r /proc/meminfo ] && [ -x build/tests-native/env-exit ]; then
+  mb=$(awk '/^(MemTotal|SwapTotal):/ { kb += $2 } END { print int(kb / 1024) * 2 }' /proc/meminfo)
+  if CLYSM_STACK_MB=$mb timeout 60 build/tests-native/env-exit 2>&1 | grep -q "^clysm:"; then
+    echo "FAIL stack-reserved ($mb MB)"; fail=$((fail + 1)); failed="$failed stack-reserved"
+  else
+    pass=$((pass + 1))
+  fi
+fi
 echo "native programs: passed: $pass  failed: $fail"
 [ $fail -eq 0 ]
