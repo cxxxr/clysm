@@ -21,7 +21,7 @@
 # module (with :CLYSM-NATIVE in the features) is translated to C and compiled
 # to a program (native/build.sh, at NATIVE_C_OPT, -O0 by default), which runs
 # without Node.js; only so, or with SHAKE.
-# The files run TEST_JOBS at a time (the number of processors by default).
+# The files run TEST_JOBS at a time (by default what tools/job-slot.sh allows on this machine, to all runs together).
 # Compiled by the SBCL-hosted compiler, they are compiled by one process
 # (tools/build-many.lisp), which compiles the runtime once.
 cd "$(dirname "$0")/.." || exit 1
@@ -35,7 +35,8 @@ if [ -n "$WASM_OPT" ] && [ -n "$NATIVE$INTERP" ]; then
   echo "WASM_OPT=1 is of the modules compiled here, not of NATIVE or INTERP" >&2; exit 2
 fi
 NURSERY="--max-semi-space-size=${CLYSM_NURSERY_MB:-256}"   # as bin/clysm starts the image
-JOBS=${TEST_JOBS:-$(nproc 2>/dev/null || echo 4)}
+JOB_SLOT_LIBRARY=1; . tools/job-slot.sh; JOB_SLOT_LIBRARY=
+JOBS=${TEST_JOBS:-$(slot_count test)}
 mkdir -p build/tests
 files=(${@:-tests/cases/*.lisp})
 # (natively, the cases of JavaScript, listed in tests/native-skip.txt, are left out)
@@ -75,11 +76,12 @@ if [ -n "$batch" ]; then
   # tests/cases/deep-forms.lisp has a definition that SBCL does not finish
   # with: it waits for --definition-seconds, which is the time of the whole
   # run when it is the 20 seconds of a build)
-  sbcl --script tools/build-many.lisp ${SHAKE:+--shake} ${THROWN:+--thrown-exits} ${NATIVE_C:+--native} -j "$JOBS" --timeout 600 \
+  tools/job-slot.sh compile sbcl --script tools/build-many.lisp ${SHAKE:+--shake} ${THROWN:+--thrown-exits} ${NATIVE_C:+--native} -j "$JOBS" --timeout 600 \
     --definition-seconds "${TEST_DEFINITION_SECONDS:-3}" \
     build/tests/jobs.txt > build/tests/jobs.log 2>&1
 fi
 run_case() {
+  take_slot test
   f=$1; name=$(basename "$1" .lisp)
   if [ -f "tests/cases/$name.expected" ]; then
     cp "tests/cases/$name.expected" "build/tests/$name.exp"

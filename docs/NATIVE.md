@@ -35,7 +35,8 @@ program does again when it starts: it runs its toplevel forms itself.
 `native/build.sh` takes `-O LEVEL` (`CLYSM_NATIVE_OPT`, `-O2` by default;
 `-O1` compiles in about 60% of the time, `-O0` much faster), `-j JOBS`
 (`CLYSM_NATIVE_JOBS`; by default the number of processors, but at most one
-for each GB of available memory), and `-k` to keep the C files (in
+for each GB of available memory; the C compilers of all builds that run at
+the same time share the slots of `tools/job-slot.sh`), and `-k` to keep the C files (in
 `app.c/`).  `CC` and `CFLAGS` are used as usual.
 
 On Linux, the object files of the C are kept in a cache

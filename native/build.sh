@@ -3,7 +3,8 @@
 # (LEVEL: CLYSM_NATIVE_OPT, or -O2; a development build can take -O1, which
 # compiles in about half the time.  JOBS: CLYSM_NATIVE_JOBS, or the number
 # of processors, but at most one for each GB of available memory: each cc
-# of a part of about 2 MB takes up to about 1 GB)
+# of a part of about 2 MB takes up to about 1 GB.  The cc's of all builds
+# together: tools/job-slot.sh)
 # native/build.sh [-O LEVEL] -r      (only the translator and the runtime)
 # Translates the Clysm module IN.wasm to C (native/translate.lisp), compiles
 # it with the runtime (native/rt/) and links the program OUT.  The C files
@@ -73,7 +74,7 @@ if [ "$(uname -s)" = Linux ] && [ "${CLYSM_NATIVE_CACHE:-}" != off ]; then
   mkdir -p "$CACHE" || CACHE=
 fi
 if [ -n "$CACHE" ]; then export CLYSM_NATIVE_STABLE=1; fi
-sbcl --dynamic-space-size "${CLYSM_TRANSLATE_HEAP_MB:-8192}" --script "$ROOT/native/translate.lisp" "$IN" "$DIR" > "$DIR/translate.log" 2>&1 || { cat "$DIR/translate.log" >&2; exit 1; }
+"$ROOT/tools/job-slot.sh" compile sbcl --dynamic-space-size "${CLYSM_TRANSLATE_HEAP_MB:-8192}" --script "$ROOT/native/translate.lisp" "$IN" "$DIR" > "$DIR/translate.log" 2>&1 || { cat "$DIR/translate.log" >&2; exit 1; }
 unset CLYSM_NATIVE_STABLE
 cd "$DIR"
 # the largest files first, so that a large one does not start last; the
@@ -84,7 +85,7 @@ cd "$DIR"
 # program starts in 6 ms more, of 75.)
 # (with the cache: a part's object file is CACHE/HASH-LEVEL.o, HASH that of
 # its text and module.h)
-export CC OPT FLAGS RT CACHE
+export CC OPT FLAGS RT CACHE ROOT
 [ -z "$CACHE" ] || MODULE_SUM=$(sha256sum < module.h | cut -c1-16)
 export MODULE_SUM
 ls -S *.c | xargs -P "$JOBS" -I{} sh -c '
@@ -96,7 +97,7 @@ ls -S *.c | xargs -P "$JOBS" -I{} sh -c '
       if [ -f "$c" ] && cp "$c" "$1.o" 2>/dev/null; then touch "$c"; echo "$1" >> cached.txt; exit 0; fi
     fi ;;
   esac
-  $CC $o $FLAGS -I"$RT" -c "$1" -o "$1.o" || exit 1
+  "$ROOT/tools/job-slot.sh" cc $CC $o $FLAGS -I"$RT" -c "$1" -o "$1.o" || exit 1
   if [ -n "$c" ]; then cp "$1.o" "$c.tmp$$" && mv "$c.tmp$$" "$c" || rm -f "$c.tmp$$"; fi' sh {}
 if [ -n "$CACHE" ]; then
   echo "native/build.sh: $(cat cached.txt 2>/dev/null | wc -l | tr -d " ") of $(ls part-*.c cold-*.c | wc -l | tr -d " ") parts from the cache ($CACHE)" >&2
