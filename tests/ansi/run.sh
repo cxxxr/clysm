@@ -28,10 +28,12 @@ STALL=${ANSI_STALL:-30}          # seconds without progress before a test is con
 # start from a pristine sandbox
 git -C third_party/ansi-test checkout -q -- sandbox 2>/dev/null
 git -C third_party/ansi-test clean -qfdx sandbox 2>/dev/null
-JOBS=${ANSI_JOBS:-$(nproc 2>/dev/null || echo 8)}   # categories run in parallel
+JOB_SLOT_LIBRARY=1; . tools/job-slot.sh; JOB_SLOT_LIBRARY=
+JOBS=${ANSI_JOBS:-$(slot_count test)}   # categories run in parallel
 mkdir -p $OUT
 : > $OUT/summary.txt
 run_category() {
+  take_slot test
   cat=$1
   log="$OUT/$cat.log"; : > "$log"
   start=0
