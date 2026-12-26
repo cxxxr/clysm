@@ -296,12 +296,12 @@ the output with SBCL's.  The cases of JavaScript are listed in
 Linux x86-64.  Then `tests/native/run.sh` builds the programs of
 `tests/native` with `clysm build --target native` (CFFI from Quicklisp) and
 compares their output with their `.expected` files.
-`.github/workflows/native.yml` runs them on Linux and macOS (on main and
-every day; on Linux for a pull request that changes the native back end), the cases on
-three runners of each (`NATIVE_SHARD=I/3`: every case is a whole program
+`.github/workflows/native.yml` runs them on Linux (on main, every day and for
+a pull request that changes the native back end; not on macOS), the cases on
+three runners (`NATIVE_SHARD=I/3`: every case is a whole program
 translated and compiled, 70 minutes on one runner of four cores), the
 programs of `tests/native` on a runner of their own (each is built with
-CFFI, 25 minutes on macOS).  `SHAKE=1` would make the programs
+CFFI, 30 to 40 minutes).  `SHAKE=1` would make the programs
 much smaller, but three cases need what shaking leaves out (functions
 reached by `eval` or by name), on WebAssembly too.
 
@@ -315,7 +315,7 @@ its arguments in `*posix-argv*` and the working directory in
 `*default-pathname-defaults*` from its start.
 
 `.github/workflows/clairn.yml` (on main and every day) builds Clairn (github.com/cxxxr/clairn, a web
-browser in Common Lisp) natively on Linux and macOS, runs its tests
+browser in Common Lisp) natively on Linux, runs its tests
 (`scripts/test-native`) and the checks of its milestones M4 to M7
 (`scripts/check-m4 native` ...: pages laid out as Chrome lays them out,
 TodoMVC driven by events).  Its window, fonts and TLS are SDL2, FreeType,

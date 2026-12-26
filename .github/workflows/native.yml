@@ -1,11 +1,10 @@
 # The native back end (docs/NATIVE.md): the cases of tests/cases built as
-# executables (make test-native) on Linux x86-64 and macOS arm64, compared
-# with SBCL's outputs.
+# executables (make test-native) on Linux x86-64, compared with SBCL's
+# outputs.
 name: Native
 
-# A pull request that changes the native back end is checked on Linux; main
-# and a daily run check everything on Linux and macOS (the cases take an
-# hour on a runner, macOS's runners wait in a queue).
+# On a pull request that changes the native back end, on main and every day.
+# Not on macOS: its runners took too long for what they found.
 on:
   push:
     branches: [main]
@@ -27,14 +26,13 @@ concurrency:
 jobs:
   native:
     # (every case is a whole program translated to C and compiled: the cases
-    # are split among three runners of each system)
-    name: ${{ matrix.os }} (${{ matrix.shard }}/3)
-    runs-on: ${{ matrix.os }}
+    # are split among three runners)
+    name: ubuntu-24.04 (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "macos-15"]') }}
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
@@ -48,13 +46,6 @@ jobs:
           curl -sfLO https://beta.quicklisp.org/quicklisp.lisp
           sbcl --non-interactive --load quicklisp.lisp \
             --eval '(quicklisp-quickstart:install)' --eval '(ql:quickload (list :cffi :cl+ssl))' > /dev/null
-      # (timeout and nproc, and a bash with `wait -n`, which tools/run-tests.sh uses)
-      - name: GNU coreutils and bash
-        if: runner.os == 'macOS'
-        run: |
-          brew install coreutils bash
-          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - name: Hello
         # (bash -eo pipefail: a failed build is not hidden by tee)
         shell: bash
@@ -84,13 +75,9 @@ jobs:
   # the programs of tests/native (CFFI, sockets, HTTPS, threads), built
   # with `clysm build --target native`
   programs:
-    name: programs ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: programs ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -102,36 +89,20 @@ jobs:
           curl -sfLO https://beta.quicklisp.org/quicklisp.lisp
           sbcl --non-interactive --load quicklisp.lisp \
             --eval '(quicklisp-quickstart:install)' --eval '(ql:quickload (list :cffi :cl+ssl))' > /dev/null
-      - name: GNU coreutils and bash
-        if: runner.os == 'macOS'
-        run: |
-          brew install coreutils bash
-          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - name: Run
         run: CLYSM_TEST_NETWORK=1 tests/native/run.sh
 
   # the ANSI test suite in a native program: it loads the tests, which are
   # evaluated (tests/ansi/run.sh with ANSI_NATIVE=1)
   ansi:
-    name: ansi ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: ansi ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
       - uses: ./.github/actions/sbcl
-      - name: GNU coreutils and bash
-        if: runner.os == 'macOS'
-        run: |
-          brew install coreutils bash
-          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - name: Run
         run: ANSI_NATIVE=1 tests/ansi/run.sh
       - name: Check
