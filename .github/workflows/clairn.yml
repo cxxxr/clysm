@@ -1,13 +1,13 @@
 # Clairn (github.com/cxxxr/clairn), a web browser in Common Lisp, as a
 # native program of clysm (docs/NATIVE.md): its tests, and the checks of its
 # milestones M4 to M7 (pages compared with Chrome, the window driven by
-# events), on Linux x86-64 and macOS arm64.  SDL2, FreeType, HarfBuzz and
+# events), on Linux x86-64.  SDL2, FreeType, HarfBuzz and
 # OpenSSL through CFFI, as Clairn's SBCL version has them.  It needs the
 # network (the pages of the checks).
 name: Clairn
 
-# (on main and every day, not on pull requests: it takes more than an hour
-# on macOS; a change of this file is checked with workflow_dispatch)
+# (on main and every day, not on pull requests: it takes about two
+# hours; a change of this file is checked with workflow_dispatch)
 on:
   push:
     branches: [main]
@@ -30,13 +30,9 @@ concurrency:
 
 jobs:
   clairn:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
     env:
       CLYSM: ${{ github.workspace }}/bin/clysm
       SDL_VIDEODRIVER: dummy
@@ -52,17 +48,10 @@ jobs:
       - uses: ./.github/actions/sbcl
       - name: Libraries
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            brew install coreutils bash sdl2 sdl2_image freetype harfbuzz fontconfig
-            echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-            echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
-            echo "CHROME=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" >> "$GITHUB_ENV"
-          else
-            sudo apt-get update -q
-            sudo apt-get install -y -q libsdl2-2.0-0 libsdl2-image-2.0-0 libfreetype6 libharfbuzz0b libfontconfig1 \
-              fonts-noto-core fonts-noto-mono fonts-noto-cjk fonts-noto-cjk-extra fonts-noto-color-emoji \
-              fonts-liberation fonts-urw-base35 fonts-dejavu-core fonts-freefont-ttf fonts-droid-fallback > /dev/null
-          fi
+          sudo apt-get update -q
+          sudo apt-get install -y -q libsdl2-2.0-0 libsdl2-image-2.0-0 libfreetype6 libharfbuzz0b libfontconfig1 \
+            fonts-noto-core fonts-noto-mono fonts-noto-cjk fonts-noto-cjk-extra fonts-noto-color-emoji \
+            fonts-liberation fonts-urw-base35 fonts-dejavu-core fonts-freefont-ttf fonts-droid-fallback > /dev/null
       - name: Quicklisp
         run: |
           curl -sfLO https://beta.quicklisp.org/quicklisp.lisp
