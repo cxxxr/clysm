@@ -220,11 +220,18 @@ int main(int argc, char **argv) {
   mem_init();
   const char *mb = getenv("CLYSM_STACK_MB");
   size_t stack = (size_t)(mb ? strtoull(mb, NULL, 10) : 1024) << 20;
+  /* (reserved here: pthread_create's own stack counts as memory in use, which
+   * a machine with less than that refuses) */
+  size_t guard = 65536;
+  char *low = mmap(NULL, stack + guard, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+  if (low == MAP_FAILED) { perror("clysm: reserving the program's stack"); return 3; }
+  mprotect(low, guard, PROT_NONE);
   pthread_attr_t attr;
   pthread_attr_init(&attr);
-  pthread_attr_setstacksize(&attr, stack);
   pthread_t th;
-  if (pthread_create(&th, &attr, run, NULL) != 0) { perror("clysm: starting the program's thread"); return 3; }
+  int failed = pthread_attr_setstack(&attr, low + guard, stack);
+  if (!failed) failed = pthread_create(&th, &attr, run, NULL);
+  if (failed) { fprintf(stderr, "clysm: starting the program's thread: %s\n", strerror(failed)); return 3; }
   pthread_join(th, NULL);
   return 0;
 }

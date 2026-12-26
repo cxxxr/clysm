@@ -1,12 +1,13 @@
 #!/bin/bash
 # Compile the programs of tests/lib as libraries (bin/clysm library) and call
 # them from JavaScript (tests/lib/*.mjs).  The sections below (a library and
-# what is checked of it) run TEST_JOBS at a time (the number of processors by
-# default), each in a process of its own with its own log ($log); what they
+# what is checked of it) run TEST_JOBS at a time (by default what
+# tools/job-slot.sh allows on this machine), each in a process of its own with its own log ($log); what they
 # print is printed in their order when all ended.
 cd "$(dirname "$0")/../.." || exit 1
 mkdir -p build/lib-test/sections
-JOBS=${TEST_JOBS:-$(nproc 2>/dev/null || echo 4)}
+JOB_SLOT_LIBRARY=1; . tools/job-slot.sh; JOB_SLOT_LIBRARY=
+JOBS=${TEST_JOBS:-$(slot_count test)}
 # (the compiler's fasls, before the sections compile them at once: load.lisp
 # makes build/fasl/ when it is stale)
 sbcl --script load.lisp > build/lib-test/fasl.log 2>&1 || { cat build/lib-test/fasl.log; exit 1; }
@@ -345,7 +346,7 @@ section_unused_names() {
 rm -f build/lib-test/sections/*
 running=0
 for s in $sections; do
-  { ( log=build/lib-test/sections/$s.log; "section_${s//-/_}" ) > "build/lib-test/sections/$s.out" 2>&1
+  { take_slot test; ( log=build/lib-test/sections/$s.log; "section_${s//-/_}" ) > "build/lib-test/sections/$s.out" 2>&1
     echo $? > "build/lib-test/sections/$s.status"; } &
   running=$((running + 1))
   if [ $running -ge "$JOBS" ]; then wait -n; running=$((running - 1)); fi

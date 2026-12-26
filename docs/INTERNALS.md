@@ -39,6 +39,7 @@ $ make web         # browser demo in build/web
 | `src/driver.lisp` | toplevel processing (`eval-when`, `defmacro`, `defpackage`…) and module assembly |
 | `runtime/*.lisp` | the Common Lisp library, written in Lisp and compiled by Clysm |
 | `host/run.mjs` | Node.js host: I/O imports, runs the module in a worker with a large stack (an image started from a heap image: in the main thread) |
+| `tools/job-slot.sh` | limits how many compilers, C compilers and tests run at once on the machine, over all builds and test runs of a user (`CLYSM_SLOTS`: another number, or `off`) |
 | `tools/run-tests.sh` | runs every `tests/cases/*.lisp` on SBCL and Clysm and compares the output |
 
 ## Object representation (spec: データ構造のWasmGCマッピング)

@@ -35,7 +35,8 @@ program does again when it starts: it runs its toplevel forms itself.
 `native/build.sh` takes `-O LEVEL` (`CLYSM_NATIVE_OPT`, `-O2` by default;
 `-O1` compiles in about 60% of the time, `-O0` much faster), `-j JOBS`
 (`CLYSM_NATIVE_JOBS`; by default the number of processors, but at most one
-for each GB of available memory), and `-k` to keep the C files (in
+for each GB of available memory; the C compilers of all builds that run at
+the same time share the slots of `tools/job-slot.sh`), and `-k` to keep the C files (in
 `app.c/`).  `CC` and `CFLAGS` are used as usual.
 
 On Linux, the object files of the C are kept in a cache
@@ -178,6 +179,21 @@ A program reads the environment and ends with `sys:getenv` and `sys:exit`
 `(sys:exit &key (code 0) abort)` finishes the output of `*standard-output*`
 and `*error-output*` (unless ABORT) and ends the program with the status
 CODE.  `tests/native/env-exit.lisp` tries them.
+
+A native program that has work to finish before it ends (a server that is
+told to stop) catches the signals with `sys:catch-signals` and waits for
+them in a thread with `sys:wait-signal`; the other threads run meanwhile:
+
+```lisp
+(sys:catch-signals 15 2)        ; SIGTERM, SIGINT
+(sys:wait-signal)               ; => 15
+(sys:wait-signal :timeout 1)    ; => NIL when none came in a second
+```
+
+The handler only writes the signal's number into a pipe
+(`native/rt/process.c`), so no Lisp runs in it.  `sys:catch-signals` returns
+the pipe's descriptor, for a program that waits with `poll` itself.
+`tests/native/signals.lisp` tries them.
 
 `sys::track-instances` holds the tracked instances in a table of their
 class (JavaScript's version has weak references), so tracking keeps them

@@ -72,12 +72,17 @@ function systemFiles(name, asd) {
 // (1 GB as it is usually built) is too little for a large program.
 const sbclHeap = process.env.CLYSM_SBCL_HEAP_MB || '4096';
 
+// The command and the arguments that run COMMAND when the machine has room for one more job of KIND
+// (tools/job-slot.sh, which the npm package does not have)
+const jobSlot = path.join(root, 'tools', 'job-slot.sh');
+const inSlot = (kind, command, args) => fs.existsSync(jobSlot) ? [jobSlot, [kind, command, ...args]] : [command, args];
+
 function compileQuiet(files, out, shake) {
   const args = sbcl
     ? ['--dynamic-space-size', sbclHeap, '--script', path.join(root, 'tools', 'build.lisp'), ...(shake ? ['--shake'] : []), out, ...files]
     : [runHost, compiler, ...(shake ? ['--shake'] : []), out, ...files, '--runtime', path.join(root, 'runtime')];
   return new Promise((resolve) => {
-    const child = spawn(sbcl ? 'sbcl' : node, args, { stdio: ['ignore', 'pipe', 'pipe'], env: compilerEnv() });
+    const child = spawn(...inSlot('compile', sbcl ? 'sbcl' : node, args), { stdio: ['ignore', 'pipe', 'pipe'], env: compilerEnv() });
     let log = '';
     child.stdout.on('data', (b) => { log += b; });
     child.stderr.on('data', (b) => { log += b; });
@@ -108,7 +113,7 @@ function optimiseQuiet(out, option) {
 
 function runQuiet(wasm, env) {
   return new Promise((resolve) => {
-    const child = spawn(node, [runHost, wasm], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+    const child = spawn(...inSlot('test', node, [runHost, wasm]), { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
     let log = '';
     child.stdout.on('data', (b) => { log += b; });
     child.stderr.on('data', (b) => { log += b; });
