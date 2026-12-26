@@ -570,6 +570,7 @@ toplevel forms would have done with the host, before the program's own."
   (let ((dropped (%wasm :eqref () (:call :dropped-symbols))))
     (when dropped (setq *%dropped-symbols* dropped *%dropped-symbol-packages* *%table-packages*)))
   (%image-restore-host roots)
+  #+clysm-native (%native-init-host)
   nil)
 
 (defun %image-restore-host (roots)

@@ -657,10 +657,15 @@ and PORT (0 for any free port); returns the server id and the port."
 
 (defvar *%run-queue* nil "The threads that can run and wait for their turn, in order.")
 (defvar *%dead-stacks* nil "The stacks of threads that ended, freed by the next switch.")
-(defparameter *thread-stack-megabytes*
+(defun %thread-stack-megabytes ()
+  "The environment variable CLYSM_THREAD_STACK_MB, or 256."
   (let ((v (ignore-errors (parse-integer (or (%getenv "CLYSM_THREAD_STACK_MB") "")))))
-    (or v 256))
-  "The size of the stack of a thread (reserved: its pages are made as it grows).")
+    (or v 256)))
+(defparameter *thread-stack-megabytes* (when (%native-p) (%thread-stack-megabytes))
+  "The size of the stack of a thread (reserved: its pages are made as it
+grows).  NIL on Node.js, when a module is built (src/preinit.lisp):
+%NATIVE-INIT-HOST then sets it when the program starts, unless a file run
+when compiling (--preinit-through) has set it.")
 
 (defun %threads-supported-p () t)
 
@@ -970,9 +975,21 @@ time was over.  One thread waits at a time."
 
 (defun %main-done () nil)
 
-;;; (a native program has them from its start: they are where it runs, and
-;;; as SBCL's, its *DEFAULT-PATHNAME-DEFAULTS* is the working directory)
-(%init-host-features)
-(setq *default-pathname-defaults* (pathname (%getcwd)))
+(defun %native-init-host ()
+  "Set what a native program has from its start: its arguments, the host's
+features, the stack size of its threads, and, as SBCL's, the working
+directory as *DEFAULT-PATHNAME-DEFAULTS*.  Nothing on Node.js, where
+src/preinit.lisp runs the runtime's toplevel forms without the C library:
+%IMAGE-START calls it in a program started from that heap.  A file whose
+toplevel forms ran when compiling (--preinit-through) may have set the stack
+size, which stays; the arguments and the working directory are those of the
+start."
+  (when (%native-p)
+    (setq *posix-argv* (%command-line-arguments))
+    (%init-host-features)
+    (unless *thread-stack-megabytes*
+      (setq *thread-stack-megabytes* (%thread-stack-megabytes)))
+    (setq *default-pathname-defaults* (pathname (%getcwd)))))
+(%native-init-host)
 
 )
