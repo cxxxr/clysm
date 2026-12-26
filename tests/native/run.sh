@@ -40,5 +40,18 @@ if [ -r /proc/meminfo ] && [ -x build/tests-native/env-exit ]; then
     pass=$((pass + 1))
   fi
 fi
+# --preinit-through, an option of tools/build.lisp (tests/native/preinit-through/)
+if [ $# -eq 0 ]; then
+  d=tests/native/preinit-through; out=build/tests-native/preinit-through
+  rm -f "$out" "$out.wasm"
+  if sbcl --script tools/build.lisp --native --shake --preinit-through $d/defs.lisp "$out.wasm" $d/defs.lisp $d/main.lisp > "$out.log" 2>&1 \
+     && native/build.sh "$out.wasm" "$out" >> "$out.log" 2>&1 \
+     && [ "$(CLYSM_THREAD_STACK_MB=32 timeout 60 "$out" one)" = ':WHEN-COMPILING 16 ("one")' ]; then
+    pass=$((pass + 1))
+  else
+    echo "FAIL preinit-through"; tail -5 "$out.log"
+    fail=$((fail + 1)); failed="$failed preinit-through"
+  fi
+fi
 echo "native programs: passed: $pass  failed: $fail"
 [ $fail -eq 0 ]

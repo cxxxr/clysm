@@ -661,8 +661,11 @@ and PORT (0 for any free port); returns the server id and the port."
   "The environment variable CLYSM_THREAD_STACK_MB, or 256."
   (let ((v (ignore-errors (parse-integer (or (%getenv "CLYSM_THREAD_STACK_MB") "")))))
     (or v 256)))
-(defparameter *thread-stack-megabytes* (%thread-stack-megabytes)
-  "The size of the stack of a thread (reserved: its pages are made as it grows).")
+(defparameter *thread-stack-megabytes* (when (%native-p) (%thread-stack-megabytes))
+  "The size of the stack of a thread (reserved: its pages are made as it
+grows).  NIL on Node.js, when a module is built (src/preinit.lisp):
+%NATIVE-INIT-HOST then sets it when the program starts, unless a file run
+when compiling (--preinit-through) has set it.")
 
 (defun %threads-supported-p () t)
 
@@ -977,11 +980,15 @@ time was over.  One thread waits at a time."
 features, the stack size of its threads, and, as SBCL's, the working
 directory as *DEFAULT-PATHNAME-DEFAULTS*.  Nothing on Node.js, where
 src/preinit.lisp runs the runtime's toplevel forms without the C library:
-%IMAGE-START calls it in a program started from that heap."
+%IMAGE-START calls it in a program started from that heap.  A file whose
+toplevel forms ran when compiling (--preinit-through) may have set the stack
+size, which stays; the arguments and the working directory are those of the
+start."
   (when (%native-p)
     (setq *posix-argv* (%command-line-arguments))
     (%init-host-features)
-    (setq *thread-stack-megabytes* (%thread-stack-megabytes))
+    (unless *thread-stack-megabytes*
+      (setq *thread-stack-megabytes* (%thread-stack-megabytes)))
     (setq *default-pathname-defaults* (pathname (%getcwd)))))
 (%native-init-host)
 

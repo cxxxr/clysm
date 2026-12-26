@@ -123,7 +123,13 @@ When a native module is built with `--shake`, src/preinit.lisp runs the
 runtime's toplevel forms on Node.js, where the C functions are not
 (host/run.mjs gives the module stubs that signal an error);
 `(sys::%c-op "native" "i()")` is 0 there, 1 in the native program, which
-`%getenv` asks to call the host it is on.
+`%getenv` asks to call the host it is on.  What depends on the host is set
+when the program starts (`%native-init-host`): `sys::*posix-argv*`, the
+features of the host, `*default-pathname-defaults*` (the working directory)
+and `sys::*thread-stack-megabytes*`.  A file run when compiling
+(`--preinit-through`) can set the last, which then stays; what it sets the
+arguments or `*default-pathname-defaults*` to is replaced at the start: set
+them in a later file.
 
 ## Memory
 
