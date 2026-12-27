@@ -20,7 +20,7 @@ cp build/clysmc.wasm "$image" "$out/"
 # the heap image the REPL image starts from (bin/clysm makes it)
 bin/clysm script /dev/null </dev/null >/dev/null 2>&1 || true
 [ -f "${image%.wasm}.img" ] && cp "${image%.wasm}.img" "$out/"
-cp -r host runtime data lib ui "$out/"
+cp -r host runtime data lib "$out/"
 mkdir -p "$out/contrib"
 for d in contrib/*; do
   cp -r "$d" "$out/contrib/"
@@ -47,7 +47,7 @@ cat > "$out/package.json" <<EOF
   "engines": { "node": ">=24" },
   "peerDependencies": { "binaryen": ">=124" },
   "peerDependenciesMeta": { "binaryen": { "optional": true } },
-  "files": ["bin", "host", "runtime", "data", "lib", "ui", "contrib", "third_party", "tools",
+  "files": ["bin", "host", "runtime", "data", "lib", "contrib", "third_party", "tools",
             "clysmc.wasm", "clysm-native.wasm", "clysm-native.img", "README.md", "VERSION"],
   "clysm": { "commit": "$commit" }
 }
